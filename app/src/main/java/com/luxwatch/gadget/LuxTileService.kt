@@ -1,3 +1,4 @@
+// Modified in the lovingfrank fork, 2026. See NOTICE and docs/FORK.md.
 package com.luxwatch.gadget
 
 import androidx.concurrent.futures.CallbackToFutureAdapter
@@ -12,8 +13,12 @@ import androidx.wear.tiles.TileBuilders
 import androidx.wear.tiles.TileService
 import com.google.common.util.concurrent.ListenableFuture
 
-/** Backup launcher: a single "Talk to Lux" button that opens Lux listening. */
+/** Backup launcher: a single getString(com.luxwatch.gadget.R.string.talk_to_lux) button that opens Lux listening. */
 class LuxTileService : TileService() {
+    override fun attachBaseContext(base: android.content.Context) {
+        super.attachBaseContext(com.luxwatch.gadget.LanguageSettings.wrap(base))
+    }
+
 
     override fun onTileRequest(
         requestParams: RequestBuilders.TileRequest
@@ -46,7 +51,7 @@ class LuxTileService : TileService() {
             )
             .addContent(
                 LayoutElementBuilders.Text.Builder()
-                    .setText("Talk to Lux")
+                    .setText(getString(com.luxwatch.gadget.R.string.talk_to_lux))
                     .build()
             )
             .build()

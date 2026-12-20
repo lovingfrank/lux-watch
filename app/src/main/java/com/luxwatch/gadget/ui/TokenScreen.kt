@@ -63,24 +63,24 @@ fun TokenScreen(ui: TokenUi, actions: TokenActions) {
     when (ui.stage) {
         TokenUi.Stage.WAITING -> Waiting(ui, actions)
         TokenUi.Stage.CONFIRM -> Centered {
-            Caption("Got a token ending in")
+            Caption(androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.got_token))
             Text(
                 ui.tail,
                 style = MaterialTheme.typography.title1,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(vertical = 2.dp),
             )
-            Caption("Same as on your phone?")
+            Caption(androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.confirm_phone_token))
             Row(
                 Modifier.fillMaxWidth().padding(top = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
             ) {
-                Button(onClick = actions.onReject, colors = ButtonDefaults.secondaryButtonColors()) { Text(androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.lux_27)) }
-                Button(onClick = actions.onSave) { Text(androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.lux_26)) }
+                Button(onClick = actions.onReject, colors = ButtonDefaults.secondaryButtonColors()) { Text(androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.no)) }
+                Button(onClick = actions.onSave) { Text(androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.save)) }
             }
         }
         TokenUi.Stage.SAVED -> Centered {
-            Text("Token saved", style = MaterialTheme.typography.title3, color = MaterialTheme.colors.primary)
+            Text(androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.token_saved), style = MaterialTheme.typography.title3, color = MaterialTheme.colors.primary)
         }
     }
 }
@@ -90,12 +90,12 @@ fun TokenScreen(ui: TokenUi, actions: TokenActions) {
 private fun Waiting(ui: TokenUi, actions: TokenActions) {
     // ScalingLazyColumn centres item 1 at first: the QR code.
     ScalingLazyColumn(modifier = Modifier.fillMaxSize()) {
-        item { Caption("Scan with your phone") }
+        item { Caption(androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.scan_with_phone)) }
         item { Qr(TOKEN_PAGE_URL) }
-        item { Caption("Paste your token on that page and tap Send") }
+        item { Caption(androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.paste_token_send)) }
         item {
             Text(
-                ui.note ?: "Waiting for your phone\u2026",
+                ui.note ?: androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.waiting_for_phone),
                 style = MaterialTheme.typography.caption2,
                 color = if (ui.note != null) MaterialTheme.colors.error else MaterialTheme.colors.primary,
                 textAlign = TextAlign.Center,
@@ -106,8 +106,8 @@ private fun Waiting(ui: TokenUi, actions: TokenActions) {
         item {
             Chip(
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text(androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.lux_28)) },
-                secondaryLabel = { Text("Or paste with the phone's keyboard") },
+                label = { Text(androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.type_it_instead)) },
+                secondaryLabel = { Text(androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.paste_phone_keyboard)) },
                 onClick = actions.onTypeInstead,
                 colors = ChipDefaults.secondaryChipColors(),
             )
@@ -115,7 +115,7 @@ private fun Waiting(ui: TokenUi, actions: TokenActions) {
         item {
             Chip(
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Close") },
+                label = { Text(androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.close)) },
                 onClick = actions.onClose,
                 colors = ChipDefaults.secondaryChipColors(),
             )

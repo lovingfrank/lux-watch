@@ -1,3 +1,4 @@
+// Modified in the lovingfrank fork, 2026. See NOTICE and docs/FORK.md.
 package com.luxwatch.gadget.avatar
 
 import org.junit.Assert.assertEquals
@@ -10,7 +11,8 @@ class AvatarRequestTest {
     fun requestIsUpToDate() {
         val root = File("..")
         val avatar = "gadget/src/main/kotlin/com/luxwatch/gadget/avatar"
-        fun read(rel: String) = File(root, rel).readText().trimEnd('\n')
+        // Python's generator normalizes CRLF while reading, including Windows checkouts.
+        fun read(rel: String) = File(root, rel).readText().replace("\r\n", "\n").trimEnd('\n')
         val expected = buildList {
             add(read("docs/muse-avatar-prompt.md"))
             for (name in listOf("PixelAvatar.kt", "LuxPixel.kt")) {
@@ -20,7 +22,7 @@ class AvatarRequestTest {
         assertEquals(
             "docs/muse-avatar-request.md is stale: run gadget/tools/make_avatar_request.py",
             expected,
-            File(root, "docs/muse-avatar-request.md").readText(),
+            File(root, "docs/muse-avatar-request.md").readText().replace("\r\n", "\n"),
         )
     }
 }

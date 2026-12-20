@@ -2,44 +2,83 @@
 package com.luxwatch.gadget
 
 import android.app.Activity
+import android.app.Dialog
+import android.graphics.Color
+import android.view.Gravity
+import android.view.Window
+import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.*
+import com.luxwatch.gadget.config.ProxyProfile
+import com.luxwatch.gadget.pairing.TokenTransfer
 import java.io.File
-import org.json.JSONObject
 
 class ConfigurationActivity : Activity() {
     private var receiver: TokenReceiver? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private var receiveAfterPermission: (() -> Unit)? = null
+
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(LanguageSettings.wrap(base))
+    }
+
     override fun onDestroy() {
-        receiver?.stop()
+        handler.removeCallbacksAndMessages(null)
+        val receiving = receiver
+        receiver = null
+        receiving?.stop()
+        receiveAfterPermission = null
         super.onDestroy()
     }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, results)
+        if (requestCode == 100 && results.isNotEmpty() && results.all { it == PackageManager.PERMISSION_GRANTED }) {
+            receiveAfterPermission?.invoke()
+        } else if (requestCode == 100) {
+            Toast.makeText(this, R.string.bluetooth_permission_needed, Toast.LENGTH_LONG).show()
+        }
+    }
+
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         val prefs = getSharedPreferences("lux_configuration", MODE_PRIVATE)
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(32, 36, 32, 50)
+            val padding = (24 * resources.displayMetrics.density).toInt()
+            setPadding(padding, padding, padding, padding * 2)
         }
-        fun label(text: String) = column.addView(TextView(this).apply { this.text = text })
-        label("Language / 语言")
+        fun label(resource: Int) { column.addView(TextView(this).apply { setText(resource) }) }
+        fun button(resource: Int, action: (Button) -> Unit): Button = Button(this).apply {
+            setText(resource)
+            isAllCaps = false
+            setOnClickListener { action(this) }
+            column.addView(this)
+        }
+        label(R.string.language)
         val language = Spinner(this).apply {
             adapter = ArrayAdapter(this@ConfigurationActivity, android.R.layout.simple_spinner_dropdown_item,
-                listOf("System / 跟随系统", "English", "简体中文"))
+                listOf(getString(R.string.language_system), "English", "简体中文"))
             setSelection(listOf("", "en", "zh-CN").indexOf(prefs.getString("language", "")).coerceAtLeast(0))
         }
         column.addView(language)
-        label("Proxy / 代理")
+        label(R.string.proxy)
         val file = File(noBackupFilesDir, "socks.json")
-        val previous = runCatching { JSONObject(file.readText()) }.getOrNull()
+        val previous = runCatching { ProxyProfile.parse(file.readText()) }.getOrNull()
+        val types = listOf("direct") + ProxyProfile.TYPES
         val type = Spinner(this).apply {
             adapter = ArrayAdapter(this@ConfigurationActivity, android.R.layout.simple_spinner_dropdown_item,
-                listOf("direct", "http", "https", "socks5"))
-            setSelection(listOf("direct", "http", "https", "socks5").indexOf(
-                previous?.optString("type", "socks5") ?: "direct").coerceAtLeast(0))
+                listOf(getString(R.string.proxy_direct), "HTTP", getString(R.string.proxy_https_tls), "SOCKS5"))
+            setSelection(types.indexOf(previous?.type ?: "direct"))
         }
         column.addView(type)
-        fun field(name: String, value: String, secret: Boolean = false): EditText {
-            label(name)
+        fun field(resource: Int, value: String, secret: Boolean = false): EditText {
+            label(resource)
             return EditText(this).apply {
                 setText(value)
                 setSingleLine()
@@ -47,73 +86,145 @@ class ConfigurationActivity : Activity() {
                 column.addView(this)
             }
         }
-        val host = field("Host / 服务器", previous?.optString("host") ?: "")
-        val port = field("Port / 端口", previous?.optString("port") ?: "")
-        port.inputType = 2
-        val user = field("Username / 用户名", previous?.optString("username") ?: "")
-        val password = field("Password / 密码", previous?.optString("password") ?: "", true)
-        column.addView(Button(this).apply {
-            text = "Receive from phone / 从手机接收"
-            setOnClickListener {
-                receiver?.stop()
-                val transfer = TokenReceiver(
-                    this@ConfigurationActivity,
-                    onReceived = { payload ->
-                        val incoming = JSONObject(payload)
-                        type.setSelection(listOf("direct", "http", "https", "socks5").indexOf(incoming.getString("type")))
-                        host.setText(incoming.optString("host"))
-                        port.setText(incoming.optString("port"))
-                        user.setText(incoming.optString("username"))
-                        password.setText(incoming.optString("password"))
-                        Toast.makeText(this@ConfigurationActivity, "Review and save / 请核对并保存", Toast.LENGTH_LONG).show()
-                    },
-                    onInvalid = { Toast.makeText(this@ConfigurationActivity, "Invalid profile", Toast.LENGTH_LONG).show() },
-                    onError = { Toast.makeText(this@ConfigurationActivity, "Bluetooth unavailable", Toast.LENGTH_LONG).show() },
-                    validate = { payload -> runCatching {
-                        val incoming = JSONObject(payload)
-                        incoming.getString("type") in listOf("http", "https", "socks5") &&
-                            incoming.getString("host").isNotBlank() &&
-                            incoming.getInt("port") in 1..65535
-                    }.getOrDefault(false) },
-                )
-                try {
-                    transfer.start()
-                    receiver = transfer
-                    Toast.makeText(this@ConfigurationActivity, "Open phone setup and select watch / 手机页面选择手表", Toast.LENGTH_LONG).show()
-                } catch (e: Exception) {
-                    transfer.stop()
-                    Toast.makeText(this@ConfigurationActivity, "Enable Bluetooth permissions / 请开启蓝牙权限", Toast.LENGTH_LONG).show()
-                }
-            }
-        })
-        column.addView(Button(this).apply {
-            text = "Save / 保存"
-            setOnClickListener {
-                try {
-                    val selected = type.selectedItem.toString()
-                    if (selected == "direct") {
-                        if (file.exists() && !file.delete()) error("Cannot save")
-                    } else {
-                        require(host.text.isNotBlank()) { "Host required" }
-                        val number = port.text.toString().toInt()
-                        require(number in 1..65535) { "Invalid port" }
-                        val profile = JSONObject().put("type", selected)
-                            .put("host", host.text.toString().trim()).put("port", number)
-                            .put("username", user.text.toString()).put("password", password.text.toString())
-                        val temp = File(noBackupFilesDir, "proxy.tmp")
-                        temp.writeText(profile.toString())
-                        check(temp.renameTo(file)) { "Cannot save" }
+        val host = field(R.string.proxy_host, previous?.host.orEmpty())
+        val port = field(R.string.proxy_port, previous?.port?.toString().orEmpty()).apply { inputType = 2 }
+        val user = field(R.string.proxy_username, previous?.username.orEmpty())
+        val password = field(R.string.proxy_password, previous?.password.orEmpty(), true)
+        val status = TextView(this)
+        column.addView(status)
+        button(R.string.phone_setup_page) { showSetupQr() }
+        val receiveButton = button(R.string.receive_from_phone) { }
+        val startReceiving: () -> Unit = {
+            receiver?.stop()
+            lateinit var transfer: TokenReceiver
+            transfer = TokenReceiver(this,
+                onReceived = { payload ->
+                    if (receiver === transfer) {
+                        val incoming = ProxyProfile.parse(payload)
+                        type.setSelection(types.indexOf(incoming.type))
+                        host.setText(incoming.host)
+                        port.setText(incoming.port.toString())
+                        user.setText(incoming.username)
+                        password.setText(incoming.password)
+                        status.setText(R.string.profile_review_save)
                     }
-                    receiver?.status = com.luxwatch.gadget.pairing.TokenTransfer.Status.SAVED
-                    prefs.edit().putString("language", listOf("", "en", "zh-CN")[language.selectedItemPosition]).commit()
-                    Toast.makeText(this@ConfigurationActivity, "Saved. Reopen Lux / 已保存，请重新打开", Toast.LENGTH_LONG).show()
-                    finish()
-                    android.os.Process.killProcess(android.os.Process.myPid())
-                } catch (e: Exception) {
-                    Toast.makeText(this@ConfigurationActivity, e.message ?: "Invalid settings", Toast.LENGTH_LONG).show()
-                }
+                },
+                onInvalid = { if (receiver === transfer) status.setText(R.string.proxy_profile_invalid) },
+                onError = {
+                    if (receiver === transfer) {
+                        receiver = null
+                        transfer.stop()
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        status.setText(R.string.bluetooth_unavailable)
+                    }
+                },
+                validate = { runCatching { ProxyProfile.parse(it) }.isSuccess },
+                onDisconnected = {
+                    if (receiver === transfer && transfer.status != TokenTransfer.Status.SAVED) {
+                        receiver = null
+                        transfer.stop()
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        status.setText(R.string.phone_disconnected)
+                    }
+                },
+            )
+            try {
+                transfer.start()
+                receiver = transfer
+                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                status.setText(R.string.phone_waiting)
+                handler.postDelayed({
+                    if (receiver === transfer && transfer.status != TokenTransfer.Status.SAVED) {
+                        transfer.stop()
+                        receiver = null
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        status.setText(R.string.phone_receive_timeout)
+                    }
+                }, 120_000)
+            } catch (_: Exception) {
+                transfer.stop()
+                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                status.setText(R.string.bluetooth_unavailable)
             }
-        })
+        }
+        receiveAfterPermission = startReceiving
+        receiveButton.setOnClickListener {
+            val missing = BlePairingServer.requiredPermissions().filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+            if (missing.isEmpty()) startReceiving() else requestPermissions(missing.toTypedArray(), 100)
+        }
+        button(R.string.save_configuration) { save ->
+            val selected = types[type.selectedItemPosition]
+            val profile = if (selected == "direct") null else runCatching {
+                ProxyProfile(selected, host.text.toString().trim().removeSurrounding("[", "]"),
+                    port.text.toString().toIntOrNull() ?: 0, user.text.toString(), password.text.toString())
+            }.getOrElse {
+                status.setText(R.string.proxy_settings_invalid)
+                return@button
+            }
+            try {
+                if (profile == null) {
+                    check(!file.exists() || file.delete())
+                } else {
+                    val temp = File(noBackupFilesDir, "proxy.tmp")
+                    temp.writeText(profile.toJson())
+                    check(temp.renameTo(file))
+                }
+                check(prefs.edit().putString("language", listOf("", "en", "zh-CN")[language.selectedItemPosition])
+                    .putLong("revision", prefs.getLong("revision", 0) + 1).commit())
+                receiver?.status = TokenTransfer.Status.SAVED
+                status.setText(R.string.configuration_saved)
+                save.isEnabled = false
+                receiveButton.isEnabled = false
+                // Keep GATT alive long enough for the phone to read the saved acknowledgement.
+                handler.postDelayed({
+                    LuxRuntime.reloadConfiguration(this)
+                    LuxRuntime.onFaceNudge?.invoke()
+                    finish()
+                }, if (receiver != null) 1800L else 0L)
+            } catch (_: Exception) {
+                status.setText(R.string.configuration_save_failed)
+            }
+        }
         setContentView(ScrollView(this).apply { addView(column) })
+    }
+
+    private fun showSetupQr() {
+        val metrics = resources.displayMetrics
+        val diameter = minOf(metrics.widthPixels, metrics.heightPixels)
+        val side = (diameter * 0.46f).toInt().coerceAtLeast(1)
+        val bits = com.google.zxing.MultiFormatWriter().encode(PHONE_SETUP_URL,
+            com.google.zxing.BarcodeFormat.QR_CODE, side, side)
+        val pixels = IntArray(side * side) { i -> if (bits[i % side, i / side]) Color.BLACK else Color.WHITE }
+        val bitmap = android.graphics.Bitmap.createBitmap(pixels, side, side, android.graphics.Bitmap.Config.ARGB_8888)
+        val dialog = Dialog(this)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        val content = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        content.addView(ImageView(this).apply {
+            setImageBitmap(bitmap)
+            contentDescription = getString(R.string.phone_setup_page)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }, FrameLayout.LayoutParams(side, side, Gravity.CENTER))
+        content.addView(TextView(this).apply {
+            setText(R.string.phone_setup_page)
+            setTextColor(Color.WHITE)
+            textSize = 16f
+            gravity = Gravity.CENTER
+        }, FrameLayout.LayoutParams((diameter * 0.70f).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = (diameter * 0.14f).toInt() })
+        content.addView(Button(this).apply {
+            setText(android.R.string.ok)
+            isAllCaps = false
+            setOnClickListener { dialog.dismiss() }
+        }, FrameLayout.LayoutParams((diameter * 0.42f).toInt(), (diameter * 0.15f).toInt(),
+            Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = (diameter * 0.10f).toInt() })
+        dialog.setContentView(content)
+        dialog.window?.setBackgroundDrawableResource(android.R.color.black)
+        dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        dialog.show()
+        dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+    }
+
+    companion object {
+        const val PHONE_SETUP_URL = "https://lovingfrank.github.io/lux-watch/proxy/"
     }
 }

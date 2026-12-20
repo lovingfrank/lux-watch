@@ -1,3 +1,4 @@
+// Modified in the lovingfrank fork, 2026. See NOTICE and docs/FORK.md.
 package com.luxwatch.gadget.face
 
 import android.os.Bundle
@@ -26,6 +27,9 @@ import kotlinx.coroutines.launch
  * activity (closing it again crashed the app).
  */
 class LuxFaceEditorActivity : ComponentActivity() {
+    override fun attachBaseContext(base: android.content.Context) {
+        super.attachBaseContext(com.luxwatch.gadget.LanguageSettings.wrap(base))
+    }
     private var session by mutableStateOf<EditorSession?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -39,13 +43,13 @@ class LuxFaceEditorActivity : ComponentActivity() {
         setContent {
             MaterialTheme {
                 ScalingLazyColumn(modifier = Modifier.fillMaxSize()) {
-                    item { ListHeader { Text("Lux face") } }
-                    item { SlotChip("Left complication", LuxWatchFaceService.LEFT_SLOT) }
-                    item { SlotChip("Right complication", LuxWatchFaceService.RIGHT_SLOT) }
+                    item { ListHeader { Text(androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.watch_face_label)) } }
+                    item { SlotChip(androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.left_complication), LuxWatchFaceService.LEFT_SLOT) }
+                    item { SlotChip(androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.right_complication), LuxWatchFaceService.RIGHT_SLOT) }
                     item {
                         Chip(
                             modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Done") },
+                            label = { Text(androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.done)) },
                             onClick = { finish() },
                         )
                     }
@@ -62,7 +66,7 @@ class LuxFaceEditorActivity : ComponentActivity() {
         Chip(
             modifier = Modifier.fillMaxWidth(),
             label = { Text(label) },
-            secondaryLabel = { Text(if (session == null) "\u2026" else current ?: "Empty \u2014 tap to choose") },
+            secondaryLabel = { Text(if (session == null) "\u2026" else current ?: androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.complication_empty)) },
             enabled = session != null,
             onClick = {
                 val s = session ?: return@Chip

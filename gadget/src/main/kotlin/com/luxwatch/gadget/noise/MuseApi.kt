@@ -16,6 +16,7 @@ class MuseApi(
     private val http: OkHttpClient = com.luxwatch.gadget.noise.LuxNetwork.builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
+        .callTimeout(18, TimeUnit.SECONDS)
         .build(),
 ) {
     data class VmEntry(

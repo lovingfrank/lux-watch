@@ -1,3 +1,4 @@
+// Modified in the lovingfrank fork, 2026. See NOTICE and docs/FORK.md.
 package com.luxwatch.gadget
 
 import android.Manifest
@@ -139,7 +140,7 @@ class LuxCommands(private val context: Context) : CommandHandler {
         val manager = context.getSystemService(NotificationManager::class.java)
         if (manager.getNotificationChannel(CHANNEL) == null) {
             manager.createNotificationChannel(
-                NotificationChannel(CHANNEL, "Messages from Muse", NotificationManager.IMPORTANCE_HIGH),
+                NotificationChannel(CHANNEL, context.getString(com.luxwatch.gadget.R.string.muse_messages), NotificationManager.IMPORTANCE_HIGH),
             )
         }
         val open = PendingIntent.getActivity(
@@ -172,7 +173,7 @@ class LuxCommands(private val context: Context) : CommandHandler {
         val urls = ClipImporter.STATES.mapNotNull { state ->
             CommandParams.string(params, state)?.trim()?.takeIf { it.isNotEmpty() }?.let { state to it }
         }.toMap()
-        val name = CommandParams.string(params, "name")?.trim()?.take(24)?.takeIf { it.isNotEmpty() } ?: "My Muse"
+        val name = CommandParams.string(params, "name")?.trim()?.take(24)?.takeIf { it.isNotEmpty() } ?: context.getString(com.luxwatch.gadget.R.string.my_muse)
         val clips = try {
             importAvatar(name, urls)
         } catch (e: ClipImporter.ImportError) {
@@ -237,7 +238,7 @@ class LuxCommands(private val context: Context) : CommandHandler {
         }
         val shown = withContext(Dispatchers.Main) { LuxRuntime.deliverImage(bitmap, caption) }
         if (shown) return CommandResult.Ok("""{"shown":true,"where":"app","width":${bitmap.width},"height":${bitmap.height}}""")
-        if (!postNotification("Muse", caption ?: "Sent you a picture", bitmap)) {
+        if (!postNotification("Muse", caption ?: context.getString(com.luxwatch.gadget.R.string.muse_sent_picture), bitmap)) {
             return CommandResult.Error("notifications from Lux are turned off on the watch")
         }
         return CommandResult.Ok("""{"shown":true,"where":"notification"}""")

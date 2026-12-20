@@ -49,6 +49,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
+    private var configurationRevision = 0L
+    private var configuring = false
+
+    override fun attachBaseContext(base: android.content.Context) {
+        super.attachBaseContext(LanguageSettings.wrap(base))
+    }
     companion object {
         const val EXTRA_SDK_TOKEN = "sdk_token"
 
@@ -134,7 +140,7 @@ class MainActivity : ComponentActivity() {
     private var volume by mutableStateOf(0)
     private var maxVolume by mutableStateOf(15)
     private var volumeShownAt by mutableLongStateOf(0L)
-    private var voiceLabel by mutableStateOf("Default")
+    private var voiceLabel by mutableStateOf("")
     private var speechRate by mutableStateOf(1f)
     private lateinit var avatars: List<AvatarArt>
     private var avatar by mutableStateOf<AvatarArt?>(null)
@@ -160,7 +166,7 @@ class MainActivity : ComponentActivity() {
     private val unpairedListener: () -> Unit = {
         runOnUiThread {
             paired = false
-            unpairedNote = "Muse no longer knows this watch"
+            unpairedNote = getString(com.luxwatch.gadget.R.string.pairing_lost)
             requestPairing()
         }
     }
@@ -170,7 +176,7 @@ class MainActivity : ComponentActivity() {
 
     private val micPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (!granted) showError("Microphone permission needed")
+            if (!granted) showError(getString(com.luxwatch.gadget.R.string.microphone_permission))
             else if (pendingCall) startCall() else startListening()
             pendingCall = false
         }
@@ -181,8 +187,8 @@ class MainActivity : ComponentActivity() {
                 ?.getCharSequence(KEY_TOKEN_INPUT)?.toString() ?: return@registerForActivityResult
             val token = SdkToken.find(text)
             if (token == null) {
-                tokenNote = "That isn't an SDK token \u2014 copy it again from gadgets.muse.ai"
-                showError("Not a valid SDK token")
+                tokenNote = getString(com.luxwatch.gadget.R.string.sdk_token_copy_again)
+                showError(getString(com.luxwatch.gadget.R.string.sdk_token_invalid))
             } else {
                 applySdkToken(token)
             }
@@ -193,7 +199,7 @@ class MainActivity : ComponentActivity() {
             if (results.values.all { it }) {
                 startTokenReceiver()
             } else {
-                tokenUi = TokenUi(TokenUi.Stage.WAITING, note = "Needs Bluetooth permission: type it instead")
+                tokenUi = TokenUi(TokenUi.Stage.WAITING, note = getString(com.luxwatch.gadget.R.string.bluetooth_type_instead))
             }
         }
 
@@ -222,16 +228,16 @@ class MainActivity : ComponentActivity() {
                 haptics.reply()
             },
             onInvalid = {
-                tokenUi = TokenUi(TokenUi.Stage.WAITING, note = "That didn't come through: send it again")
+                tokenUi = TokenUi(TokenUi.Stage.WAITING, note = getString(com.luxwatch.gadget.R.string.token_send_again))
             },
-            onError = { message -> tokenUi = tokenUi?.copy(note = "$message: type it instead") },
+            onError = { message -> tokenUi = tokenUi?.copy(note = getString(R.string.bluetooth_type_error)) },
         )
         try {
             r.start()
             tokenReceiver = r
         } catch (e: Exception) {
             r.stop()
-            tokenUi = tokenUi?.copy(note = "${e.message ?: "Bluetooth error"}: type it instead")
+            tokenUi = tokenUi?.copy(note = getString(R.string.bluetooth_type_error))
         }
     }
 
@@ -267,10 +273,10 @@ class MainActivity : ComponentActivity() {
 
     /** Asks for the SDK token on the watch: type it, or paste it with the phone's keyboard. */
     private fun requestTokenInput() {
-        val input = RemoteInput.Builder(KEY_TOKEN_INPUT).setLabel("SDK token (mgst_\u2026)").build()
+        val input = RemoteInput.Builder(KEY_TOKEN_INPUT).setLabel(getString(com.luxwatch.gadget.R.string.sdk_token_label)).build()
         val intent = RemoteInputIntentHelper.createActionRemoteInputIntent()
         RemoteInputIntentHelper.putRemoteInputsExtra(intent, listOf(input))
-        RemoteInputIntentHelper.putTitleExtra(intent, "Paste your SDK token")
+        RemoteInputIntentHelper.putTitleExtra(intent, getString(com.luxwatch.gadget.R.string.paste_sdk_token))
         tokenInputLauncher.launch(intent)
     }
 
@@ -279,14 +285,15 @@ class MainActivity : ComponentActivity() {
             if (results.values.all { it }) {
                 startPairingServer()
             } else {
-                pairingError = "Can't pair: Bluetooth permission denied. " +
-                    "Allow Nearby devices for Lux Watch in Settings, then reopen."
+                pairingError = getString(R.string.pairing_permission_denied)
             }
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        configurationRevision = getSharedPreferences("lux_configuration", MODE_PRIVATE).getLong("revision", 0)
         tts = LuxTts(this)
+        voiceLabel = tts.voiceLabel
         speechRate = tts.rate
         tts.onReady = { voiceLabel = tts.voiceLabel }
         storage = LuxRuntime.storage(this)
@@ -364,7 +371,7 @@ class MainActivity : ComponentActivity() {
                     ),
                     actions = SettingsActions(
                         onReconnect = ::reconnect,
-                        onConfigure = { startActivity(Intent(this, ConfigurationActivity::class.java)) },
+                        onConfigure = ::openConfiguration,
                         onVolumeDown = { adjustVolume(AudioManager.ADJUST_LOWER) },
                         onVolumeUp = { adjustVolume(AudioManager.ADJUST_RAISE) },
                         onHaptics = { on -> haptics.enabled = on; hapticsOn = on },
@@ -423,6 +430,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (configurationRevision != getSharedPreferences("lux_configuration", MODE_PRIVATE).getLong("revision", 0)) {
+            recreate()
+            return
+        }
         LuxRuntime.markUsed()
         LuxRuntime.warmUp(this)
         readVolume()
@@ -433,6 +444,10 @@ class MainActivity : ComponentActivity() {
         val log = LuxRuntime.history(this)
         log.onChange = historyListener
         historyListener()
+        if (configuring) {
+            configuring = false
+            if (!paired && pairingServer == null && tokenUi == null) requestPairing()
+        }
     }
 
     private val historyListener: () -> Unit = { history = LuxRuntime.history(this).all() }
@@ -450,19 +465,19 @@ class MainActivity : ComponentActivity() {
     /** Lets the voice or speed just chosen be heard (only when Lux isn't busy). */
     private fun sampleVoice() {
         if (status != TalkStatus.IDLE) return
-        scope.launch { tts.speak("Hi, this is how I sound.") }
+        scope.launch { tts.speak(getString(com.luxwatch.gadget.R.string.voice_sample)) }
     }
 
     /** Settings → Get my avatar: asks Muse to send its clips with avatar.set_clips. */
     private fun askMuseForAvatar() {
         if (!paired) {
-            showError("Pair with Muse first")
+            showError(getString(com.luxwatch.gadget.R.string.pair_first))
             return
         }
         if (status != TalkStatus.IDLE) return
         showTalk++
         clearMessages()
-        heard = "Send me your avatar"
+        heard = getString(com.luxwatch.gadget.R.string.avatar_request_label)
         status = TalkStatus.THINKING
         val asked = SystemClock.elapsedRealtime()
         turn = scope.launch {
@@ -473,7 +488,7 @@ class MainActivity : ComponentActivity() {
                 throw e
             } catch (e: Exception) {
                 status = TalkStatus.IDLE
-                showError("Can't reach Muse")
+                showError(getString(com.luxwatch.gadget.R.string.cannot_reach_muse))
                 return@launch
             }
             status = TalkStatus.IDLE
@@ -483,15 +498,15 @@ class MainActivity : ComponentActivity() {
             val found = AvatarLinks.parse(answer)
             when {
                 // Muse called avatar.set_clips during the turn: the import is already under way.
-                LuxRuntime.avatarImportAt > asked -> reply = "Getting your avatar\u2026"
+                LuxRuntime.avatarImportAt > asked -> reply = getString(com.luxwatch.gadget.R.string.getting_avatar)
                 // Muse sent the links as text instead: import them here.
                 found != null -> {
-                    reply = "Getting your avatar\u2026"
+                    reply = getString(com.luxwatch.gadget.R.string.getting_avatar)
                     try {
-                        LuxRuntime.commands(this@MainActivity).importAvatar(found.name ?: "My Muse", found.clips)
+                        LuxRuntime.commands(this@MainActivity).importAvatar(found.name ?: getString(com.luxwatch.gadget.R.string.my_muse), found.clips)
                     } catch (e: ClipImporter.ImportError) {
                         reply = null
-                        showError(e.message ?: "Couldn't download the clips")
+                        showError(e.message ?: getString(com.luxwatch.gadget.R.string.avatar_download_failed))
                     }
                 }
                 else -> reply = answer.ifBlank { null }
@@ -632,17 +647,17 @@ class MainActivity : ComponentActivity() {
         val mode = avatarMode()
         val prompt = when {
             error != null -> error!!
-            !paired -> "Not paired yet"
-            inCall && status == TalkStatus.THINKING -> "Calling Muse\u2026"
-            inCall && status == TalkStatus.SPEAKING -> "Tap to interrupt"
-            inCall -> "On a call \u00b7 tap to hang up"
-            status == TalkStatus.LISTENING -> "Listening\u2026"
-            status == TalkStatus.THINKING -> "Thinking\u2026"
-            link is GadgetConnection.State.Connecting -> "Connecting to Muse\u2026"
-            link is GadgetConnection.State.Failed -> "Muse offline \u2014 swipe for settings"
-            else -> "Tap to talk \u00b7 double-tap to call"
+            !paired -> getString(com.luxwatch.gadget.R.string.not_paired_yet)
+            inCall && status == TalkStatus.THINKING -> getString(com.luxwatch.gadget.R.string.calling_muse)
+            inCall && status == TalkStatus.SPEAKING -> getString(com.luxwatch.gadget.R.string.tap_interrupt)
+            inCall -> getString(com.luxwatch.gadget.R.string.call_tap_hang_up)
+            status == TalkStatus.LISTENING -> getString(com.luxwatch.gadget.R.string.listening)
+            status == TalkStatus.THINKING -> getString(com.luxwatch.gadget.R.string.thinking)
+            link is GadgetConnection.State.Connecting -> getString(com.luxwatch.gadget.R.string.connecting_muse)
+            link is GadgetConnection.State.Failed -> getString(com.luxwatch.gadget.R.string.muse_offline_settings)
+            else -> getString(com.luxwatch.gadget.R.string.talk_or_call)
         }
-        val notes = if (paired) emptyList() else listOfNotNull(unpairedNote, "Add me in the Muse app", tokenNote, pairingError)
+        val notes = if (paired) emptyList() else listOfNotNull(unpairedNote, getString(com.luxwatch.gadget.R.string.add_in_muse), tokenNote, pairingError)
         // Replies show as Muse writes them (and, on a call, as it says them).
         val chat = pastChat + listOfNotNull(
             heard?.let { ChatLine(you = true, text = it) },
@@ -714,7 +729,7 @@ class MainActivity : ComponentActivity() {
             } catch (e: CancellationException) {
                 "hung_up"
             } catch (e: Exception) {
-                showError(if (e is IllegalStateException) e.message ?: "Call failed" else "Call failed")
+                showError(if (e is IllegalStateException) e.message ?: getString(com.luxwatch.gadget.R.string.call_failed) else getString(com.luxwatch.gadget.R.string.call_failed))
                 null
             }
             inCall = false
@@ -724,7 +739,7 @@ class MainActivity : ComponentActivity() {
             window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             haptics.send()
             reply?.let { LuxRuntime.history(this@MainActivity).add(ConversationLog.Entry(System.currentTimeMillis(), heard, it)) }
-            if (ended == "idle_timeout") showError("Call ended: nobody talking")
+            if (ended == "idle_timeout") showError(getString(com.luxwatch.gadget.R.string.call_idle_ended))
             scheduleReturnToFace()
         }
     }
@@ -743,7 +758,7 @@ class MainActivity : ComponentActivity() {
         }
         val cap = AudioCapture()
         if (!cap.start()) {
-            showError("Microphone unavailable")
+            showError(getString(com.luxwatch.gadget.R.string.microphone_unavailable))
             return
         }
         capture = cap
@@ -766,7 +781,7 @@ class MainActivity : ComponentActivity() {
                         return@launch
                     }
                     decision == Endpointer.Decision.GIVE_UP -> {
-                        cancelListening("Didn't hear anything")
+                        cancelListening(getString(com.luxwatch.gadget.R.string.heard_nothing))
                         return@launch
                     }
                 }
@@ -809,7 +824,7 @@ class MainActivity : ComponentActivity() {
             val audio = withContext(Dispatchers.IO) { cap.stop() }
             if (VoiceNote.durationMs(audio, AudioCapture.SAMPLE_RATE) < VoiceNote.MIN_MS) {
                 status = TalkStatus.IDLE
-                showError("Didn't catch that")
+                showError(getString(com.luxwatch.gadget.R.string.did_not_catch))
                 scheduleReturnToFace()
                 return@launch
             }
@@ -833,12 +848,13 @@ class MainActivity : ComponentActivity() {
         }
         reply = text
         if (final) {
-            LuxRuntime.history(this).add(ConversationLog.Entry(System.currentTimeMillis(), heard ?: "(voice message)", text))
+            LuxRuntime.history(this).add(ConversationLog.Entry(System.currentTimeMillis(), heard ?: getString(com.luxwatch.gadget.R.string.voice_message), text))
         }
     }
 
     private fun showError(message: String) {
-        error = message
+        error = if (resources.configuration.locales[0].language == "zh" && message.none { it.code in 0x3400..0x9fff })
+            getString(R.string.operation_failed) else message
         haptics.error()
         clearError?.cancel()
         clearError = scope.launch {
@@ -868,6 +884,13 @@ class MainActivity : ComponentActivity() {
 
     // ---- connection / settings ----
 
+    private fun openConfiguration() {
+        configuring = true
+        pairingServer?.stop()
+        pairingServer = null
+        startActivity(Intent(this, ConfigurationActivity::class.java))
+    }
+
     /**
      * Connects to Muse (fetch_vms → Noise → link.register) in the background,
      * like the SDK's service does right after setup: the Muse app expects a
@@ -880,8 +903,7 @@ class MainActivity : ComponentActivity() {
 
     private fun reconnect() {
         if (!paired) return
-        connection.disconnect()
-        connectToMuse()
+        LuxRuntime.reconnect(this)
     }
 
     private fun repair() {
@@ -915,11 +937,15 @@ class MainActivity : ComponentActivity() {
         runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: ""
 
     private fun linkLabel(state: GadgetConnection.State): String = when (state) {
-        GadgetConnection.State.NotPaired -> "Not paired"
-        GadgetConnection.State.Disconnected -> "Offline \u2014 tap to connect"
-        GadgetConnection.State.Connecting -> "Connecting\u2026"
-        GadgetConnection.State.Ready -> "Connected"
-        is GadgetConnection.State.Failed -> "${state.message} \u2014 tap to retry".take(80)
+        GadgetConnection.State.NotPaired -> getString(com.luxwatch.gadget.R.string.not_paired)
+        GadgetConnection.State.Disconnected -> getString(com.luxwatch.gadget.R.string.offline_tap_connect)
+        GadgetConnection.State.Connecting -> getString(com.luxwatch.gadget.R.string.connecting)
+        GadgetConnection.State.Ready -> getString(com.luxwatch.gadget.R.string.connected)
+        is GadgetConnection.State.Failed -> getString(when {
+            com.luxwatch.gadget.noise.LuxNetwork.configurationError -> R.string.proxy_configuration_error
+            state.message.contains("timed out", ignoreCase = true) -> R.string.connection_timeout_retry
+            else -> R.string.connection_retry
+        })
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -945,11 +971,11 @@ class MainActivity : ComponentActivity() {
         tokenSet = storage.sdkToken != null
         tokenNeedsRepair = storage.sdkTokenNeedsRepair
         if (token == null) {
-            tokenNote = if (tokenSet) "SDK token set" else "First set your SDK token: Settings \u2192 SDK token"
+            tokenNote = if (tokenSet) getString(com.luxwatch.gadget.R.string.sdk_token_set) else getString(com.luxwatch.gadget.R.string.set_token_first)
             return
         }
         if (!SdkToken.isValid(token)) {
-            tokenNote = "That SDK token isn't valid — copy it again from gadgets.muse.ai"
+            tokenNote = getString(com.luxwatch.gadget.R.string.sdk_token_invalid_copy)
             return
         }
         applySdkToken(token)
@@ -961,7 +987,7 @@ class MainActivity : ComponentActivity() {
         tokenSet = true
         tokenNeedsRepair = storage.sdkTokenNeedsRepair
         // Muse records the token only when the watch pairs.
-        tokenNote = if (tokenNeedsRepair) "Token saved: pair again to use it" else "SDK token saved"
+        tokenNote = if (tokenNeedsRepair) getString(com.luxwatch.gadget.R.string.token_saved_repair) else getString(com.luxwatch.gadget.R.string.sdk_token_saved)
         if (!connection.isPaired && pairingServer != null) {
             // Restart advertising so pairing_confirmed carries the token.
             pairingServer?.stop()
@@ -1024,7 +1050,7 @@ class MainActivity : ComponentActivity() {
                                 pairingServer = null
                             }
                             happyAt = SystemClock.elapsedRealtime() // Lux celebrates
-                            tts.speak("Paired. Tap to talk to Lux.")
+                            tts.speak(getString(com.luxwatch.gadget.R.string.paired_voice_hint))
                         }
                     }
 
@@ -1042,7 +1068,7 @@ class MainActivity : ComponentActivity() {
         } catch (e: Exception) {
             pairingServer?.stop()
             pairingServer = null
-            pairingError = "Can't pair: ${e.message ?: e.javaClass.simpleName}"
+            pairingError = getString(R.string.pairing_failed)
         }
     }
 

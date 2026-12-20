@@ -1,3 +1,4 @@
+// Modified in the lovingfrank fork, 2026. See NOTICE and docs/FORK.md.
 package com.luxwatch.gadget.ui
 
 import androidx.compose.foundation.Image
@@ -26,7 +27,7 @@ fun PictureScreen(picture: ImageBitmap, caption: String?, onClose: () -> Unit) {
     ) {
         Image(
             picture,
-            contentDescription = caption ?: "Picture from Muse",
+            contentDescription = caption ?: androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.picture_from_muse),
             contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize(),
         )

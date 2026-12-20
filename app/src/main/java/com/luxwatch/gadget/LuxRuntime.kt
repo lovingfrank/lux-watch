@@ -1,6 +1,9 @@
+// Modified in the lovingfrank fork, 2026. See NOTICE and docs/FORK.md.
 package com.luxwatch.gadget
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
 import android.os.SystemClock
 import android.util.Log
 import com.luxwatch.gadget.avatar.AvatarCatalog
@@ -34,6 +37,27 @@ object LuxRuntime {
     private var connection: GadgetConnection? = null
     private var idle: Job? = null
     private var keeper: Job? = null
+    private val reconnectWait = ReconnectWait()
+    private var visible = false
+    private var monitoringNetwork = false
+
+    fun reloadConfiguration(context: Context) {
+        stopConnectionJobs()
+        connection?.disconnect()
+        (context.applicationContext as LuxApplication).reloadConfiguration()
+        connection?.reloadNetworkClient()
+    }
+
+    private fun stopConnectionJobs() {
+        keeper?.cancel()
+        keeper = null
+    }
+
+    fun reconnect(context: Context) {
+        stopConnectionJobs()
+        connection(context).disconnect()
+        warmUp(context)
+    }
 
     /** elapsedRealtime of the last message from Muse (0 = none), for the avatar's reaction. */
     @Volatile var messageAt = 0L
@@ -97,7 +121,7 @@ object LuxRuntime {
         } else {
             keeper?.cancel()
             keeper = null
-            coolDown(context)
+            if (visible) keepConnected(context) else coolDown(context)
         }
     }
 
@@ -122,19 +146,21 @@ object LuxRuntime {
 
     /** The screen is on or Lux is open: get the connection ready now. */
     fun warmUp(context: Context) {
+        val becameVisible = !visible
+        visible = true
+        if (becameVisible) reconnectWait.wake()
+        monitorNetwork(context.applicationContext)
         idle?.cancel()
         idle = null
-        val c = connection(context)
-        if (c.isPaired && !c.isReady) {
-            Log.i(TAG, "warming up the Muse connection")
-            scope.launch { c.ensureConnected() }
-        }
         keepConnected(context)
     }
 
     /** The screen is off and Lux isn't open: disconnect if it stays that way (unless staying connected). */
     fun coolDown(context: Context) {
+        visible = false
         if (stayConnected(context)) return
+        keeper?.cancel()
+        keeper = null
         val c = connection(context)
         idle?.cancel()
         idle = scope.launch {
@@ -148,24 +174,49 @@ object LuxRuntime {
         }
     }
 
-    /** Keeps the link up for Muse's messages: checks every 30 s, retries with backoff up to 5 min. */
+    private fun monitorNetwork(context: Context) {
+        if (monitoringNetwork) return
+        val manager = context.getSystemService(ConnectivityManager::class.java)
+        manager.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                scope.launch {
+                    val c = connection(context)
+                    stopConnectionJobs()
+                    c.disconnect()
+                    if (visible || stayConnected(context)) keepConnected(context)
+                }
+            }
+
+            override fun onLost(network: Network) {
+                scope.launch {
+                    stopConnectionJobs()
+                    connection(context).disconnect()
+                }
+            }
+        })
+        monitoringNetwork = true
+    }
+
+    /** One reconnect worker serves the visible app and optional background messages. */
     private fun keepConnected(context: Context) {
-        if (keeper?.isActive == true || !stayConnected(context)) return
+        if (keeper?.isActive == true || (!visible && !stayConnected(context))) return
         val c = connection(context)
         keeper = scope.launch {
-            var backoff = 5_000L
-            while (isActive) {
+            var backoff = if (visible) 2_000L else 5_000L
+            while (isActive && (visible || stayConnected(context))) {
                 when {
-                    !c.isPaired -> delay(60_000)
+                    !c.isPaired -> delay(if (visible) 5_000 else 60_000)
                     c.isReady -> {
-                        backoff = 5_000L
-                        delay(30_000)
+                        backoff = if (visible) 2_000L else 5_000L
+                        delay(if (visible) 5_000 else 30_000)
                     }
-                    c.ensureConnected() -> backoff = 5_000L
+                    c.ensureConnected() -> backoff = if (visible) 2_000L else 5_000L
                     else -> {
-                        Log.i(TAG, "reconnect failed; next try in ${backoff / 1000} s")
-                        delay(backoff)
-                        backoff = min(backoff * 3, 300_000L)
+                        val delayMs = min(backoff, if (visible) 30_000L else 300_000L)
+                        Log.i(TAG, "reconnect failed; next try in ${delayMs / 1000} s")
+                        val wokeInForeground = reconnectWait.await(delayMs)
+                        backoff = if (wokeInForeground) 2_000L
+                            else min(delayMs * 2, if (visible) 30_000L else 300_000L)
                     }
                 }
             }

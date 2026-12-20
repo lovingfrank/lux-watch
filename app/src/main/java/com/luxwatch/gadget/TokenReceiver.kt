@@ -35,6 +35,7 @@ class TokenReceiver(
     private val onInvalid: () -> Unit,
     private val onError: (String) -> Unit,
     private val validate: (String) -> Boolean = com.luxwatch.gadget.noise.SdkToken::isValid,
+    private val onDisconnected: () -> Unit = {},
 ) {
     companion object {
         private const val TAG = "TokenReceiver"
@@ -48,6 +49,7 @@ class TokenReceiver(
     private val receiver = TokenTransfer.Receiver(validate = validate)
     private val assembler = TokenTransfer.Assembler()
     private val prepared = mutableMapOf<String, ByteArrayOutputStream>()
+    @Volatile private var transferAddress: String? = null
     private var server: BluetoothGattServer? = null
     private var advertiser: BluetoothLeAdvertiser? = null
     private var advertising: AdvertiseCallback? = null
@@ -78,13 +80,12 @@ class TokenReceiver(
                 ),
             )
         }
-        if (!gatt.addService(service)) {
-            gatt.close()
-            throw IllegalStateException("Could not add GATT service")
-        }
         server = gatt
         advertiser = adv
-        advertise(withName = true)
+        if (!gatt.addService(service)) {
+            stop()
+            throw IllegalStateException("Could not add GATT service")
+        }
     }
 
     /**
@@ -130,6 +131,7 @@ class TokenReceiver(
             server?.close()
         } catch (_: Exception) {
         }
+        transferAddress = null
         advertising = null
         advertiser = null
         server = null
@@ -157,13 +159,34 @@ class TokenReceiver(
     }
 
     private val callback = object : BluetoothGattServerCallback() {
+        override fun onServiceAdded(status: Int, service: BluetoothGattService) {
+            if (service.uuid != SERVICE) return
+            main.post {
+                if (server == null) return@post
+                if (status == BluetoothGatt.GATT_SUCCESS) advertise(withName = true)
+                else {
+                    stop()
+                    onError("Bluetooth service unavailable")
+                }
+            }
+        }
+
         override fun onConnectionStateChange(device: BluetoothDevice, status: Int, newState: Int) {
             Log.i(TAG, if (newState == BluetoothGatt.STATE_CONNECTED) "phone connected" else "phone disconnected")
+            if (newState == BluetoothGatt.STATE_DISCONNECTED) {
+                synchronized(prepared) { prepared.remove(device.address) }
+                // Companion/background GATT clients must not cancel the active transfer.
+                if (transferAddress == device.address) {
+                    transferAddress = null
+                    main.post(onDisconnected)
+                }
+            }
         }
 
         override fun onCharacteristicReadRequest(
             device: BluetoothDevice, requestId: Int, offset: Int, characteristic: BluetoothGattCharacteristic,
         ) {
+            if (characteristic.uuid == KEY && offset == 0) transferAddress = device.address
             val value = when (characteristic.uuid) {
                 KEY -> receiver.publicKey
                 STATUS -> status.wire.toByteArray()
@@ -182,6 +205,7 @@ class TokenReceiver(
                 if (responseNeeded) server?.sendResponse(device, requestId, BluetoothGatt.GATT_FAILURE, 0, null)
                 return
             }
+            transferAddress = device.address
             if (preparedWrite) {
                 // A phone that sends a chunk as a long write anyway.
                 synchronized(prepared) {

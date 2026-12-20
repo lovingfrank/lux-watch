@@ -17,7 +17,7 @@ Original project attribution, source history, LICENSE and NOTICE are retained.
 ## This fork
 
 - An on-watch configuration screen with System, English and Simplified Chinese choices.
-- 29 localized interface entries. Some status, error and configuration labels remain English or bilingual.
+- 128 paired English/Simplified Chinese interface resources, covering app-owned settings, errors, configuration, voice labels and watch-face editor. Server replies and external services retain their own language.
 - Editable HTTP CONNECT, TLS-to-proxy HTTPS, and SOCKS5 settings with optional credentials.
 - A phone setup page with manual fields, proxy-URL import, and QR scanning when the browser supports BarcodeDetector.
 - Phone-to-watch profile transfer uses the existing project's encrypted Bluetooth transfer, with review and saving on the watch.
@@ -26,9 +26,19 @@ Original project attribution, source history, LICENSE and NOTICE are retained.
 - Proxy credentials are entered at setup time and held in app-private storage.
   Published source and APK contain no maintainer proxy credentials.
 
-Phone form, camera scanning and end-to-end browser-to-watch provisioning still need
-independent phone acceptance testing. The on-watch configuration flow and network probes
-were exercised on the OPPO Watch X3. Read the test scope below before installing.
+Android Chrome manual profile transfer, watch review/save, phone saved acknowledgement,
+and reconnecting with the saved SOCKS5 profile were accepted on the OPPO Watch X3.
+A fresh HTTP-profile session also reached Ready while LTE was the only connected network.
+The phone page is hosted at https://lovingfrank.github.io/lux-watch/proxy/ .
+Camera-based proxy QR import is tracked separately in the [validation record](docs/VALIDATION-v0.4.1-oppo.2.md).
+
+Connection attempts now have deadlines, resource cleanup and bounded retry backoff.
+Network changes cancel stale attempts. Profile reload preserves the connection mutex,
+and stale token refresh/revocation cannot overwrite newer pairing state.
+
+The supplied HTTP endpoint does not provide TLS-to-proxy service, so HTTPS proxy mode
+has not passed acceptance with a live compatible endpoint. HTTP CONNECT can still carry
+HTTPS website traffic. This is a community testing build, not a universal device guarantee.
 
 ## Attribution and license
 

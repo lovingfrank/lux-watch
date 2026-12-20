@@ -3,6 +3,8 @@ package com.luxwatch.gadget.noise
 
 import com.luxwatch.gadget.proto.Proto
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.channels.Channel
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -31,6 +33,7 @@ class NoiseTransport(
         // wakes the radio three times as often.
         .pingInterval(60, TimeUnit.SECONDS)
         .build(),
+    private val openingTimeoutMillis: Long = 20_000,
 ) : MuseTransport {
     data class AppResponse(
         val status: Int,
@@ -58,6 +61,7 @@ class NoiseTransport(
     private lateinit var sendCipher: Noise.CipherState
     private lateinit var recvCipher: Noise.CipherState
     private var failure: Throwable? = null
+    @Volatile private var openingFailure: ((Throwable) -> Unit)? = null
 
     // Chunk reassembly state per chunk_id.
     private data class Assembly(
@@ -81,6 +85,7 @@ class NoiseTransport(
             .build()
 
         val handshakeDone = CompletableDeferred<Pair<Noise.CipherState, Noise.CipherState>>()
+        openingFailure = { handshakeDone.completeExceptionally(it) }
         ws = http.newWebSocket(req, object : WebSocketListener() {
             private var handshakeCiphers: Pair<Noise.CipherState, Noise.CipherState>? = null
             private val initiator = Noise.Initiator().also { it.initialize() }
@@ -117,7 +122,22 @@ class NoiseTransport(
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                fail(t)
+                // Record only fixed categories, never the URL, header values, or body.
+                val failure = response?.let {
+                    val server = it.header("Server").orEmpty().substringBefore('/').trim().lowercase()
+                    val family = when (server) {
+                        "cloudflare", "nginx", "envoy", "caddy", "awselb" -> server
+                        "" -> "missing"
+                        else -> "other"
+                    }
+                    TransportError(
+                        "WS upgrade HTTP ${it.code}; server=$family; " +
+                            "via=${it.header("Via") != null}; cfRay=${it.header("CF-Ray") != null}; " +
+                            "requestId=${it.header("X-Request-ID") != null}",
+                        t,
+                    )
+                } ?: t
+                fail(failure)
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
@@ -126,9 +146,15 @@ class NoiseTransport(
         })
 
         val (c1, c2) = try {
-            handshakeDone.await()
+            withTimeout(openingTimeoutMillis) { handshakeDone.await() }
+        } catch (e: CancellationException) {
+            ws.cancel()
+            throw e
         } catch (e: Exception) {
+            ws.cancel()
             throw TransportError("Noise handshake failed", e)
+        } finally {
+            openingFailure = null
         }
         sendCipher = c1
         recvCipher = c2
@@ -138,6 +164,7 @@ class NoiseTransport(
 
     private fun fail(e: Throwable) {
         failure = e
+        openingFailure?.invoke(e)
         synchronized(lock) {
             streams.values.forEach { it.close(e) }
             streams.clear()

@@ -1,5 +1,12 @@
 # Fork changes and validation
 
+## v0.4.1-oppo.2 candidate
+
+The previous release notes below describe v0.4.1-oppo.1. The candidate adds bounded connection attempts, retry backoff, network recovery, acknowledged phone configuration and 128 paired English/Chinese resources. Internal version: 0.4.1-oppo.2 / 6; existing package and signing key retained.
+
+Phone page: https://lovingfrank.github.io/lux-watch/proxy/ . Android Chrome manual SOCKS5 transfer, watch save, phone saved acknowledgement and reconnection after saving/process restart were accepted. A fresh HTTP-profile connection reached Ready with LTE as the only connected network. The supplied HTTP endpoint rejects TLS-to-proxy, so no successful live HTTPS-proxy acceptance is claimed. The round-screen QR layout fix is being checked. See [validation](VALIDATION-v0.4.1-oppo.2.md) for current results and remaining limits. Historical v0.4.1-oppo.1 details below are retained for context.
+
+
 ## Origin and maintenance
 
 Original project and maintainer: [arvindavidson/lux-watch](https://github.com/arvindavidson/lux-watch).

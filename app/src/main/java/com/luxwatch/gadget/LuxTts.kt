@@ -1,3 +1,4 @@
+// Modified in the lovingfrank fork, 2026. See NOTICE and docs/FORK.md.
 package com.luxwatch.gadget
 
 import android.content.Context
@@ -14,6 +15,7 @@ import kotlin.coroutines.resume
  * so the gadget performs its own TTS (per PROTOCOL.md §4).
  */
 class LuxTts(context: Context) {
+    private val appContext = context.applicationContext
     @Volatile
     private var ready = false
     private var tts: TextToSpeech? = null
@@ -45,12 +47,12 @@ class LuxTts(context: Context) {
             .sortedBy { it.name }
     }
 
-    /** "2 of 5", or "Default" before the engine is ready or with a single voice. */
+    /** "2 of 5", or appContext.getString(com.luxwatch.gadget.R.string.default_voice) before the engine is ready or with a single voice. */
     val voiceLabel: String
         get() {
             val all = voices()
             val i = all.indexOfFirst { it.name == tts?.voice?.name }
-            return if (all.size < 2 || i < 0) "Default" else "${i + 1} of ${all.size}"
+            return if (all.size < 2 || i < 0) appContext.getString(com.luxwatch.gadget.R.string.default_voice) else appContext.getString(com.luxwatch.gadget.R.string.voice_index, i + 1, all.size)
         }
 
     /** Switches to the next voice and remembers it. */

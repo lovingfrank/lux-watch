@@ -1,3 +1,4 @@
+// Modified in the lovingfrank fork, 2026. See NOTICE and docs/FORK.md.
 package com.luxwatch.gadget
 
 import android.app.PendingIntent
@@ -18,6 +19,10 @@ import androidx.wear.watchface.complications.datasource.ComplicationRequest
  * Tapping it opens the push-to-talk UI.
  */
 class LuxComplicationProvider : ComplicationDataSourceService() {
+    override fun attachBaseContext(base: android.content.Context) {
+        super.attachBaseContext(com.luxwatch.gadget.LanguageSettings.wrap(base))
+    }
+
 
     override fun onComplicationRequest(
         request: ComplicationRequest,
@@ -28,7 +33,7 @@ class LuxComplicationProvider : ComplicationDataSourceService() {
             this, 0, launchIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val contentDescription = PlainComplicationText.Builder("Talk to Lux").build()
+        val contentDescription = PlainComplicationText.Builder(getString(com.luxwatch.gadget.R.string.talk_to_lux)).build()
 
         val data: ComplicationData? = when (request.complicationType) {
             ComplicationType.SHORT_TEXT -> ShortTextComplicationData.Builder(
@@ -62,14 +67,14 @@ class LuxComplicationProvider : ComplicationDataSourceService() {
         return when (type) {
             ComplicationType.SHORT_TEXT -> ShortTextComplicationData.Builder(
                 text = PlainComplicationText.Builder("Lux").build(),
-                contentDescription = PlainComplicationText.Builder("Talk to Lux").build()
+                contentDescription = PlainComplicationText.Builder(getString(com.luxwatch.gadget.R.string.talk_to_lux)).build()
             ).build()
             ComplicationType.SMALL_IMAGE -> SmallImageComplicationData.Builder(
                 smallImage = SmallImage.Builder(
                     Icon.createWithResource(this, R.drawable.ic_lux),
                     SmallImageType.ICON
                 ).build(),
-                contentDescription = PlainComplicationText.Builder("Talk to Lux").build()
+                contentDescription = PlainComplicationText.Builder(getString(com.luxwatch.gadget.R.string.talk_to_lux)).build()
             ).build()
             else -> null
         }

@@ -1,3 +1,4 @@
+// Modified in the lovingfrank fork, 2026. See NOTICE and docs/FORK.md.
 package com.luxwatch.gadget.face
 
 import android.graphics.Canvas
@@ -32,7 +33,8 @@ class FaceDrawer {
         typeface = condensedBold
         letterSpacing = 0.12f
     }
-    private val dateFormat = DateTimeFormatter.ofPattern("EEE d", Locale.getDefault())
+    private var dateLocale = Locale.getDefault()
+    private var dateFormat = DateTimeFormatter.ofPattern("EEE d", dateLocale)
     private val time24 = DateTimeFormatter.ofPattern("HH:mm")
     private val time12 = DateTimeFormatter.ofPattern("h:mm")
 
@@ -45,6 +47,11 @@ class FaceDrawer {
         style: DrawStyle,
         use24h: Boolean,
     ) {
+        val locale = Locale.getDefault()
+        if (locale != dateLocale) {
+            dateLocale = locale
+            dateFormat = DateTimeFormatter.ofPattern("EEE d", locale)
+        }
         canvas.drawColor(Color.BLACK)
         val ambient = style == DrawStyle.AMBIENT
         val w = bounds.width()

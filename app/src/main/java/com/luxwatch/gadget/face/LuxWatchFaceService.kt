@@ -1,3 +1,4 @@
+// Modified in the lovingfrank fork, 2026. See NOTICE and docs/FORK.md.
 package com.luxwatch.gadget.face
 
 import android.content.Context
@@ -50,6 +51,10 @@ import java.time.ZonedDateTime
  * talk to Lux.
  */
 class LuxWatchFaceService : WatchFaceService() {
+    override fun attachBaseContext(base: android.content.Context) {
+        super.attachBaseContext(com.luxwatch.gadget.LanguageSettings.wrap(base))
+    }
+
     companion object {
         const val LEFT_SLOT = 100
         const val RIGHT_SLOT = 101

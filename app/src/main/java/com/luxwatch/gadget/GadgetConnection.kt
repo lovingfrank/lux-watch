@@ -1,3 +1,4 @@
+// Modified in the lovingfrank fork, 2026. See NOTICE and docs/FORK.md.
 package com.luxwatch.gadget
 
 import android.util.Log
@@ -8,6 +9,11 @@ import com.luxwatch.gadget.noise.MuseSession
 import com.luxwatch.gadget.noise.VoiceNote
 import com.luxwatch.gadget.noise.NoiseTransport
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -19,7 +25,7 @@ import kotlinx.coroutines.sync.withLock
  */
 class GadgetConnection(
     private val storage: GadgetStorage,
-    private val api: MuseApi = MuseApi(),
+    @Volatile private var api: MuseApi = MuseApi(),
     /** Commands offered to Muse (link.invoke), and what runs them. */
     private val commands: List<CommandSpec> = emptyList(),
     private val onInvoke: CommandHandler? = null,
@@ -35,7 +41,7 @@ class GadgetConnection(
     /** Called (on any thread) whenever [state] changes. */
     var onStateChanged: ((State) -> Unit)? = null
 
-    var state: State = if (storage.pairing != null) State.Disconnected else State.NotPaired
+    @Volatile var state: State = if (storage.pairing != null) State.Disconnected else State.NotPaired
         private set(value) {
             field = value
             Log.i(TAG, "state: $value")
@@ -43,6 +49,7 @@ class GadgetConnection(
         }
 
     private val mutex = Mutex()
+    @Volatile private var connectingJob: Job? = null
     private var transport: NoiseTransport? = null
     private var session: MuseSession? = null
 
@@ -63,25 +70,36 @@ class GadgetConnection(
     suspend fun ensureConnected(): Boolean = mutex.withLock {
         if (state == State.Ready && session?.isOpen == true) return true
         state = State.Connecting
+        connectingJob = currentCoroutineContext()[Job]
         try {
             // fetch_vms / token refresh are blocking OkHttp calls: never on the main thread.
-            withContext(Dispatchers.IO) { connectLocked() }
+            withTimeout(45_000) { withContext(Dispatchers.IO) { connectLocked() } }
             state = State.Ready
             true
+        } catch (e: TimeoutCancellationException) {
+            closeSession()
+            state = if (isPaired) State.Failed("Connection timed out") else State.NotPaired
+            false
         } catch (e: PairingRevoked) {
+            closeSession()
             Log.w(TAG, "Muse refused this watch's tokens: the pairing is gone")
-            storage.clearPairing()
-            state = State.NotPaired
-            onUnpaired?.invoke()
+            if (storage.clearPairingIfCurrent(e.refreshToken)) {
+                state = State.NotPaired
+                onUnpaired?.invoke()
+            } else state = if (isPaired) State.Disconnected else State.NotPaired
             false
         } catch (e: kotlinx.coroutines.CancellationException) {
+            closeSession()
             // The caller went away mid-connect (e.g. the screen closed): not a failure.
             state = if (isPaired) State.Disconnected else State.NotPaired
             throw e
         } catch (e: Exception) {
+            closeSession()
             Log.w(TAG, "connect failed", e)
             state = if (isPaired) State.Failed(e.message ?: "connection failed") else State.NotPaired
             false
+        } finally {
+            connectingJob = null
         }
     }
 
@@ -99,12 +117,17 @@ class GadgetConnection(
                 val tokens = api.refreshToken(
                     pairing.refreshToken, storage.nodeId, sdkToken, apiBase()
                 )
-                storage.updateTokens(tokens.accessToken, tokens.refreshToken)
+                if (!storage.updateTokensIfCurrent(pairing.refreshToken, tokens.accessToken, tokens.refreshToken)) {
+                    throw kotlinx.coroutines.CancellationException("Pairing changed during refresh")
+                }
                 accessToken = tokens.accessToken
                 Log.i(TAG, "device token rotated")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 if (e is MuseApi.ApiError && e.status == 401) {
-                    throw PairingRevoked()
+                    currentCoroutineContext().ensureActive()
+                    throw PairingRevoked(pairing.refreshToken)
                 } else {
                     // Transient failure: keep using the current token while it works.
                     Log.w(TAG, "device token refresh failed; using the current token: ${e.message}")
@@ -112,25 +135,33 @@ class GadgetConnection(
             }
         }
 
+        currentCoroutineContext().ensureActive()
         // Discover VMs.
         val vms: List<MuseApi.VmEntry> = try {
             api.fetchVms(accessToken, apiBase())
         } catch (e: MuseApi.ApiError) {
             if (e.status == 401) {
+                currentCoroutineContext().ensureActive()
                 // Force a refresh and retry once. If Muse refuses the refresh token
                 // too, the pairing is gone: say so instead of retrying forever.
+                val refresh = storage.pairing?.refreshToken ?: pairing.refreshToken
                 val tokens = try {
                     api.refreshToken(
-                        storage.pairing?.refreshToken ?: pairing.refreshToken,
+                        refresh,
                         storage.nodeId, sdkToken, apiBase()
                     )
                 } catch (r: MuseApi.ApiError) {
-                    if (r.status == 401) throw PairingRevoked() else throw r
+                    currentCoroutineContext().ensureActive()
+                    if (r.status == 401) throw PairingRevoked(refresh) else throw r
                 }
-                storage.updateTokens(tokens.accessToken, tokens.refreshToken)
+                if (!storage.updateTokensIfCurrent(refresh, tokens.accessToken, tokens.refreshToken)) {
+                    throw kotlinx.coroutines.CancellationException("Pairing changed during refresh")
+                }
+                currentCoroutineContext().ensureActive()
                 api.fetchVms(tokens.accessToken, apiBase())
             } else throw e
         }
+        currentCoroutineContext().ensureActive()
         val vm = vms.firstOrNull { it.default } ?: vms.firstOrNull()
             ?: throw IllegalStateException("no VMs available")
         currentVm = vm
@@ -138,23 +169,26 @@ class GadgetConnection(
         // Noise handshake + register.
         val t = NoiseTransport()
         val noiseHost = storage.pairing?.noiseHost ?: GadgetStorage.DEFAULT_NOISE_HOST
-        t.connect(noiseHost, vm.vmId, vm.authToken)
-        val s = MuseSession(
-            t, storage.nodeId, onUnpaired = ::handleUnpaired,
-            commands = commands, onInvoke = onInvoke,
-        )
+        var candidate: MuseSession? = null
         try {
+            t.connect(noiseHost, vm.vmId, vm.authToken)
+            val connectedRefresh = storage.pairing?.refreshToken ?: pairing.refreshToken
+            val s = MuseSession(
+                t, storage.nodeId, onUnpaired = { handleUnpaired(connectedRefresh) },
+                commands = commands, onInvoke = onInvoke,
+            )
+            candidate = s
             s.register()
-        } catch (e: Exception) {
-            s.close()
+            currentCoroutineContext().ensureActive()
+            closeSession()
+            currentVm = vm
+            transport = t
+            session = s
+        } catch (e: Throwable) {
+            candidate?.close()
             t.close()
             throw e
         }
-
-        session?.close()
-        transport?.close()
-        transport = t
-        session = s
     }
 
     /** Runs a full voice turn. Ensures connection first. */
@@ -236,22 +270,33 @@ class GadgetConnection(
     }
 
     fun disconnect() {
+        connectingJob?.cancel()
+        closeSession()
+        state = if (isPaired) State.Disconnected else State.NotPaired
+    }
+
+    /** Keep the same connection mutex so in-flight token refreshes finish before a retry. */
+    fun reloadNetworkClient() {
+        api = MuseApi()
+    }
+
+    private fun closeSession() {
         session?.close()
         transport?.close()
         transport = null
         session = null
-        state = if (isPaired) State.Disconnected else State.NotPaired
+        currentVm = null
     }
 
     /** link.unpaired / node.unpaired: delete local pairing; the device must be paired again. */
-    private fun handleUnpaired() {
-        storage.clearPairing()
+    private fun handleUnpaired(expectedRefreshToken: String) {
+        if (!storage.clearPairingIfCurrent(expectedRefreshToken)) return
         disconnect()
         onUnpaired?.invoke()
     }
 
     /** Muse refused the refresh token: the pairing is no longer valid. */
-    private class PairingRevoked : Exception("Muse no longer accepts this pairing")
+    private class PairingRevoked(val refreshToken: String) : Exception("Muse no longer accepts this pairing")
 
     companion object {
         private const val TAG = "GadgetConnection"

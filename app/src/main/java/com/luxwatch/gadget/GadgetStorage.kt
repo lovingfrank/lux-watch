@@ -1,6 +1,8 @@
+// Modified in the lovingfrank fork, 2026. See NOTICE and docs/FORK.md.
 package com.luxwatch.gadget
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import java.security.SecureRandom
@@ -9,15 +11,13 @@ import java.security.SecureRandom
  * Encrypted storage for device identity and pairing credentials.
  * Mirrors identity.json / pairing.json from the Python SDK (0600, atomic).
  */
-class GadgetStorage(context: Context) {
-
-    private val prefs = EncryptedSharedPreferences.create(
+class GadgetStorage(context: Context, private val prefs: SharedPreferences = EncryptedSharedPreferences.create(
         context,
         "lux_gadget_secure",
         MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
         EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
         EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-    )
+    )) {
 
     // ---- identity (stable across upgrades and unpairing) ----
 
@@ -63,7 +63,7 @@ class GadgetStorage(context: Context) {
         val savedAt: Long,
     )
 
-    val pairing: Pairing?
+    @get:Synchronized val pairing: Pairing?
         get() {
             val access = prefs.getString("pairing_access_token", null) ?: return null
             val refresh = prefs.getString("pairing_refresh_token", null) ?: return null
@@ -81,7 +81,7 @@ class GadgetStorage(context: Context) {
             )
         }
 
-    fun savePairing(
+    @Synchronized fun savePairing(
         accessToken: String,
         refreshToken: String,
         tokenType: String,
@@ -110,7 +110,7 @@ class GadgetStorage(context: Context) {
      * so the new pair goes to disk synchronously: if the app died before an
      * async write, the pairing would be lost.
      */
-    fun updateTokens(accessToken: String, refreshToken: String) {
+    @Synchronized fun updateTokens(accessToken: String, refreshToken: String) {
         prefs.edit()
             .putString("pairing_access_token", accessToken)
             .putString("pairing_refresh_token", refreshToken)
@@ -118,7 +118,20 @@ class GadgetStorage(context: Context) {
             .commit()
     }
 
-    fun clearPairing() {
+    /** A delayed response must not overwrite credentials from a later pairing. */
+    @Synchronized fun updateTokensIfCurrent(expectedRefreshToken: String, accessToken: String, refreshToken: String): Boolean {
+        if (prefs.getString("pairing_refresh_token", null) != expectedRefreshToken) return false
+        updateTokens(accessToken, refreshToken)
+        return true
+    }
+
+    @Synchronized fun clearPairingIfCurrent(expectedRefreshToken: String): Boolean {
+        if (prefs.getString("pairing_refresh_token", null) != expectedRefreshToken) return false
+        clearPairing()
+        return true
+    }
+
+    @Synchronized fun clearPairing() {
         prefs.edit()
             .remove("pairing_access_token")
             .remove("pairing_refresh_token")

@@ -10,21 +10,28 @@ import android.util.Base64
 
 /** Local CONNECT bridge to a TLS-protected upstream HTTP proxy. */
 class HttpsProxyBridge(private val host: String, private val port: Int,
-                       private val username: String, private val password: String) {
+                       private val username: String, private val password: String) : Closeable {
     private val listener = ServerSocket(0, 8, InetAddress.getLoopbackAddress())
     private val workers = Executors.newCachedThreadPool()
+    private val sockets = java.util.Collections.synchronizedSet(mutableSetOf<Socket>())
     val address = InetSocketAddress(InetAddress.getLoopbackAddress(), listener.localPort)
     init {
         workers.execute {
             while (!listener.isClosed) {
-                val client = listener.accept()
+                val client = try { listener.accept() } catch (_: SocketException) { break }
+                sockets.add(client)
                 workers.execute {
-                    client.use {
-                        runCatching { tunnel(client) }
-                    }
+                    try { client.use { runCatching { tunnel(client) } } }
+                    finally { sockets.remove(client) }
                 }
             }
         }
+    }
+
+    override fun close() {
+        listener.close()
+        synchronized(sockets) { sockets.toList() }.forEach { runCatching { it.close() } }
+        workers.shutdownNow()
     }
     private fun header(input: InputStream): String {
         val bytes = ByteArrayOutputStream()
@@ -47,33 +54,41 @@ class HttpsProxyBridge(private val host: String, private val port: Int,
         raw.soTimeout = 20000
         val upstream = (SSLSocketFactory.getDefault() as SSLSocketFactory)
             .createSocket(raw, host, port, true) as SSLSocket
-        upstream.use {
-            val parameters = upstream.sslParameters
-            parameters.endpointIdentificationAlgorithm = "HTTPS"
-            upstream.sslParameters = parameters
-            upstream.startHandshake()
-            val auth = if (username.isNotEmpty()) {
-                val encoded = Base64.encodeToString("$username:$password".toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
-                "Proxy-Authorization: Basic $encoded\r\n"
-            } else ""
-            val connect = "CONNECT ${request[1]} HTTP/1.1\r\nHost: ${request[1]}\r\n" + auth + "\r\n"
-            upstream.getOutputStream().write(connect.toByteArray(Charsets.ISO_8859_1))
-            val response = header(upstream.getInputStream())
-            if (response.lineSequence().first().split(' ').getOrNull(1) != "200") throw IOException("Proxy refused CONNECT")
-            client.getOutputStream().write("HTTP/1.1 200 Connection Established\r\n\r\n".toByteArray())
-            client.soTimeout = 0
-            upstream.soTimeout = 0
-            val upload = workers.submit {
-                runCatching { client.getInputStream().copyTo(upstream.getOutputStream()) }
-                runCatching { upstream.shutdownOutput() }
+        sockets.add(upstream)
+        try {
+            upstream.use {
+                val parameters = upstream.sslParameters
+                parameters.endpointIdentificationAlgorithm = "HTTPS"
+                upstream.sslParameters = parameters
+                upstream.startHandshake()
+                val auth = if (username.isNotEmpty()) {
+                    val encoded = Base64.encodeToString("$username:$password".toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+                    "Proxy-Authorization: Basic $encoded\r\n"
+                } else ""
+                val connect = "CONNECT ${request[1]} HTTP/1.1\r\nHost: ${request[1]}\r\n" + auth + "\r\n"
+                upstream.getOutputStream().write(connect.toByteArray(Charsets.ISO_8859_1))
+                val response = header(upstream.getInputStream())
+                val status = response.lineSequence().first().split(' ').getOrNull(1)?.toIntOrNull()
+                    ?.takeIf { it in 100..599 }
+                android.util.Log.i("MuseRoute", "kind=PROXY_CONNECT status=$status")
+                if (status != 200) throw IOException("Proxy refused CONNECT")
+                client.getOutputStream().write("HTTP/1.1 200 Connection Established\r\n\r\n".toByteArray())
+                client.soTimeout = 0
+                upstream.soTimeout = 0
+                val upload = workers.submit {
+                    runCatching { client.getInputStream().copyTo(upstream.getOutputStream()) }
+                    runCatching { upstream.shutdownOutput() }
+                }
+                try {
+                    upstream.getInputStream().copyTo(client.getOutputStream())
+                } finally {
+                    client.close()
+                    upstream.close()
+                    upload.cancel(true)
+                }
             }
-            try {
-                upstream.getInputStream().copyTo(client.getOutputStream())
-            } finally {
-                client.close()
-                upstream.close()
-                upload.cancel(true)
-            }
+        } finally {
+            sockets.remove(upstream)
         }
     }
 }

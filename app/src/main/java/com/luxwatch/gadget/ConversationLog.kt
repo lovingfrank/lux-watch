@@ -2,6 +2,9 @@ package com.luxwatch.gadget
 
 import org.json.JSONObject
 import java.io.File
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 /**
  * The last [max] exchanges with Lux (and messages from Muse), kept only on the
@@ -63,6 +66,12 @@ class ConversationLog(private val file: File, private val max: Int = 50) {
                     .put("reply", e.reply).put("from", e.from).toString()
             },
         )
-        tmp.renameTo(file)
+        // File.renameTo can fail when the destination already exists (notably on Windows).
+        // Replace the completed temp file without deleting the previous log first.
+        try {
+            Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
     }
 }
