@@ -1,3 +1,4 @@
+// Modified in the lovingfrank fork, 2026. See NOTICE and docs/FORK.md.
 package com.luxwatch.gadget.ui
 
 import androidx.compose.foundation.focusable
@@ -62,7 +63,7 @@ import kotlinx.coroutines.delay
 /** Everything the talk page shows. */
 data class TalkUi(
     val mode: AvatarMode,
-    /** Short status under the avatar ("Tap to talk", "Listening…", an error…). */
+    /** Short status under the avatar (androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.lux_22), androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.lux_23), an error…). */
     val prompt: String,
     /** Lux's reply (also in [chat]); null when there is none. */
     val reply: String?,
@@ -103,6 +104,7 @@ data class SettingsUi(
 
 class SettingsActions(
     val onReconnect: () -> Unit,
+    val onConfigure: () -> Unit = {},
     val onVolumeDown: () -> Unit,
     val onVolumeUp: () -> Unit,
     val onHaptics: (Boolean) -> Unit,
@@ -374,7 +376,7 @@ fun HistoryPage(entries: List<ConversationLog.Entry>, onClear: () -> Unit) {
         }
     }
     ScalingLazyColumn(modifier = Modifier.fillMaxSize()) {
-        item { ListHeader { Text("History") } }
+        item { ListHeader { Text(androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.lux_1)) } }
         if (entries.isEmpty()) {
             item {
                 Text(
@@ -418,7 +420,7 @@ fun HistoryPage(entries: List<ConversationLog.Entry>, onClear: () -> Unit) {
         if (entries.isNotEmpty()) item {
             Chip(
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text(if (confirmClear) "Tap again to clear" else "Clear history") },
+                label = { Text(if (confirmClear) "Tap again to clear" else androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.lux_24)) },
                 onClick = {
                     if (confirmClear) {
                         confirmClear = false
@@ -443,7 +445,15 @@ fun SettingsPage(ui: SettingsUi, actions: SettingsActions) {
         }
     }
     ScalingLazyColumn(modifier = Modifier.fillMaxSize()) {
-        item { ListHeader { Text("Lux settings") } }
+        item { ListHeader { Text(androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.lux_0)) } }
+        item {
+            Chip(
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.lux_25)) },
+                onClick = actions.onConfigure,
+                colors = ChipDefaults.secondaryChipColors(),
+            )
+        }
         item {
             Chip(
                 modifier = Modifier.fillMaxWidth(),
@@ -456,13 +466,13 @@ fun SettingsPage(ui: SettingsUi, actions: SettingsActions) {
         item {
             Chip(
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("SDK token") },
+                label = { Text(androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.lux_2)) },
                 secondaryLabel = {
                     Text(
                         when {
-                            ui.tokenNeedsRepair -> "Changed: re-pair to use it"
+                            ui.tokenNeedsRepair -> androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.lux_17)
                             ui.tokenSet -> "Set \u2014 tap to change"
-                            else -> "Set it before pairing"
+                            else -> androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.lux_16)
                         },
                     )
                 },
@@ -492,8 +502,8 @@ fun SettingsPage(ui: SettingsUi, actions: SettingsActions) {
         item {
             Chip(
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Get my avatar") },
-                secondaryLabel = { Text("Asks Muse for its own") },
+                label = { Text(androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.lux_3)) },
+                secondaryLabel = { Text(androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.lux_4)) },
                 onClick = actions.onGetAvatar,
                 colors = ChipDefaults.secondaryChipColors(),
             )
@@ -501,7 +511,7 @@ fun SettingsPage(ui: SettingsUi, actions: SettingsActions) {
         if (ui.canChangeAvatar) item {
             Chip(
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Avatar") },
+                label = { Text(androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.lux_5)) },
                 secondaryLabel = { Text(ui.avatarName) },
                 onClick = actions.onNextAvatar,
                 colors = ChipDefaults.secondaryChipColors(),
@@ -512,15 +522,15 @@ fun SettingsPage(ui: SettingsUi, actions: SettingsActions) {
                 modifier = Modifier.fillMaxWidth(),
                 checked = ui.readAloud,
                 onCheckedChange = actions.onReadAloud,
-                label = { Text("Read replies aloud") },
-                secondaryLabel = { Text(if (ui.readAloud) "In the voice below" else "Off: read them on screen") },
+                label = { Text(androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.lux_6)) },
+                secondaryLabel = { Text(if (ui.readAloud) androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.lux_18) else androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.lux_19)) },
                 toggleControl = { Switch(checked = ui.readAloud) },
             )
         }
         item {
             Chip(
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Voice") },
+                label = { Text(androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.lux_7)) },
                 secondaryLabel = { Text("${ui.voice} \u2014 tap to change") },
                 onClick = actions.onNextVoice,
                 colors = ChipDefaults.secondaryChipColors(),
@@ -550,7 +560,7 @@ fun SettingsPage(ui: SettingsUi, actions: SettingsActions) {
                 modifier = Modifier.fillMaxWidth(),
                 checked = ui.museMessages,
                 onCheckedChange = actions.onMuseMessages,
-                label = { Text("Messages from Muse") },
+                label = { Text(androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.lux_8)) },
                 secondaryLabel = { Text(if (ui.museMessages) "Stays connected: uses battery" else "Off: saves battery") },
                 toggleControl = { Switch(checked = ui.museMessages) },
             )
@@ -560,8 +570,8 @@ fun SettingsPage(ui: SettingsUi, actions: SettingsActions) {
                 modifier = Modifier.fillMaxWidth(),
                 checked = ui.ownChat,
                 onCheckedChange = actions.onOwnChat,
-                label = { Text("Own chat in Muse") },
-                secondaryLabel = { Text(if (ui.ownChat) "Talks have their own chat" else "In your main Muse chat") },
+                label = { Text(androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.lux_9)) },
+                secondaryLabel = { Text(if (ui.ownChat) androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.lux_20) else androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.lux_21)) },
                 toggleControl = { Switch(checked = ui.ownChat) },
             )
         }
@@ -570,16 +580,16 @@ fun SettingsPage(ui: SettingsUi, actions: SettingsActions) {
                 modifier = Modifier.fillMaxWidth(),
                 checked = ui.haptics,
                 onCheckedChange = actions.onHaptics,
-                label = { Text("Haptics") },
+                label = { Text(androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.lux_10)) },
                 toggleControl = { Switch(checked = ui.haptics) },
             )
         }
         item {
             Chip(
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text(if (confirmRepair) "Tap again to confirm" else if (ui.paired) "Re-pair watch" else "Start pairing") },
+                label = { Text(if (confirmRepair) androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.lux_11) else if (ui.paired) androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.lux_12) else androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.lux_13)) },
                 secondaryLabel = {
-                    Text(if (ui.paired) "Forgets this pairing" else "Add it in the Muse app")
+                    Text(if (ui.paired) androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.lux_14) else androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.lux_15))
                 },
                 onClick = {
                     if (!ui.paired || confirmRepair) {

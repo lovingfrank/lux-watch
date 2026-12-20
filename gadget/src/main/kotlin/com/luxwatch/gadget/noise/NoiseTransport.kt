@@ -1,3 +1,4 @@
+// Modified in the lovingfrank fork, 2026. See NOTICE and docs/FORK.md.
 package com.luxwatch.gadget.noise
 
 import com.luxwatch.gadget.proto.Proto
@@ -21,7 +22,7 @@ import java.util.concurrent.atomic.AtomicLong
  * + [sendBodyChunk] for streaming (dictation, subscribe).
  */
 class NoiseTransport(
-    private val http: OkHttpClient = OkHttpClient.Builder()
+    private val http: OkHttpClient = com.luxwatch.gadget.noise.LuxNetwork.builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(0, TimeUnit.MILLISECONDS) // long-lived streams
         // Keeps middleboxes from dropping an idle session and detects dead ones.

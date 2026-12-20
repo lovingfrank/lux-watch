@@ -1,3 +1,4 @@
+// Modified in the lovingfrank fork, 2026. See NOTICE and docs/FORK.md.
 package com.luxwatch.gadget.pairing
 
 import com.luxwatch.gadget.noise.SdkToken
@@ -52,15 +53,15 @@ object TokenTransfer {
     class TransferError(message: String) : Exception(message)
 
     /** One screen's worth of receiving: a fresh key pair. */
-    class Receiver(random: SecureRandom = SecureRandom()) {
+    class Receiver(random: SecureRandom = SecureRandom(), private val validate: (String) -> Boolean = SdkToken::isValid) {
         private val keys = PairingCrypto.generateP256KeyPair(random)
         val publicKey: ByteArray get() = keys.second.copyOf()
 
         /** Decrypts a joined TOKEN message; returns the token or throws [TransferError]. */
-        fun open(message: ByteArray): String = TokenTransfer.open(keys.first, keys.second, message)
+        fun open(message: ByteArray): String = TokenTransfer.open(keys.first, keys.second, message, validate)
     }
 
-    fun open(watchPriv: ByteArray, watchPub: ByteArray, message: ByteArray): String {
+    fun open(watchPriv: ByteArray, watchPub: ByteArray, message: ByteArray, validate: (String) -> Boolean = SdkToken::isValid): String {
         if (message.size <= PUB_BYTES + IV_BYTES + TAG_BYTES) throw TransferError("too short")
         val phonePub = message.copyOfRange(0, PUB_BYTES)
         if (phonePub[0] != 0x04.toByte()) throw TransferError("bad phone key")
@@ -77,7 +78,7 @@ object TokenTransfer {
             throw TransferError("couldn't decrypt")
         }
         val token = plain.toString(Charsets.UTF_8)
-        if (!SdkToken.isValid(token)) throw TransferError("not an SDK token")
+        if (!validate(token)) throw TransferError("not an SDK token")
         return token
     }
 

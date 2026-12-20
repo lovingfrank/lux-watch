@@ -1,3 +1,4 @@
+// Modified in the lovingfrank fork, 2026. See NOTICE and docs/FORK.md.
 package com.luxwatch.gadget
 
 import android.bluetooth.BluetoothDevice
@@ -33,6 +34,7 @@ class TokenReceiver(
     private val onReceived: (token: String) -> Unit,
     private val onInvalid: () -> Unit,
     private val onError: (String) -> Unit,
+    private val validate: (String) -> Boolean = com.luxwatch.gadget.noise.SdkToken::isValid,
 ) {
     companion object {
         private const val TAG = "TokenReceiver"
@@ -43,7 +45,7 @@ class TokenReceiver(
     }
 
     private val main = Handler(Looper.getMainLooper())
-    private val receiver = TokenTransfer.Receiver()
+    private val receiver = TokenTransfer.Receiver(validate = validate)
     private val assembler = TokenTransfer.Assembler()
     private val prepared = mutableMapOf<String, ByteArrayOutputStream>()
     private var server: BluetoothGattServer? = null

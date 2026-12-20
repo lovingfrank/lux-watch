@@ -1,0 +1,69 @@
+<!doctype html>
+<!-- Modified in the lovingfrank fork, 2026. See NOTICE and docs/FORK.md. -->
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Lux Watch 代理设置</title>
+<style>body{font:17px system-ui;max-width:520px;margin:30px auto;padding:20px}input,select,button{box-sizing:border-box;width:100%;padding:12px;margin:6px 0 16px;font:inherit}video{width:100%}label{display:block}</style>
+<h1>Lux Watch 代理设置</h1>
+<p>手表上打开「语言与代理」，选择「从手机接收」。使用 Android Chrome 打开本页并开启蓝牙。</p>
+<label>代理链接<input id="uri" autocomplete="off" placeholder="http://user:password@host:port"></label>
+<button id="import">导入链接</button><button id="scan">扫描代理二维码</button>
+<video id="camera" hidden playsinline></video>
+<label>协议<select id="type"><option>http</option><option>https</option><option>socks5</option></select></label>
+<label>服务器<input id="host" autocomplete="off"></label>
+<label>端口<input id="port" type="number" min="1" max="65535"></label>
+<label>用户名<input id="username" autocomplete="off"></label>
+<label>密码<input id="password" type="password" autocomplete="new-password"></label>
+<button id="send">发送到手表</button><p id="status" role="status"></p>
+<script type="module">
+import {SERVICE_UUID,KEY_UUID,TOKEN_UUID,STATUS_UUID,sealToken,chunks} from "../token/token-crypto.js";
+const el=id=>document.getElementById(id);
+const status=t=>el("status").textContent=t;
+function parse(text){
+ const u=new URL(text.trim());
+ if(!["http:","https:","socks5:","socks:"].includes(u.protocol))throw Error("不支持的协议");
+ el("type").value=u.protocol.startsWith("socks")?"socks5":u.protocol.slice(0,-1);
+ el("host").value=u.hostname;
+ el("port").value=u.port||(u.protocol==="https:"?443:u.protocol==="http:"?80:1080);
+ el("username").value=decodeURIComponent(u.username);el("password").value=decodeURIComponent(u.password);
+}
+el("import").onclick=()=>{try{parse(el("uri").value);el("uri").value="";status("已导入，请核对");}catch{status("链接无效");}};
+el("scan").onclick=async()=>{
+ let stream;
+ try{
+  if(!("BarcodeDetector" in window))throw Error("当前浏览器不支持扫码，请手动粘贴代理链接");
+  const detector=new BarcodeDetector({formats:["qr_code"]});
+  stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}});
+  const video=el("camera");video.hidden=false;video.srcObject=stream;await video.play();
+  const deadline=Date.now()+30000;
+  while(Date.now()<deadline){
+   const codes=await detector.detect(video);
+   if(codes.length){parse(codes[0].rawValue);status("已扫描，请核对");break;}
+   await new Promise(r=>setTimeout(r,200));
+  }
+ }catch(e){status(e.message);}finally{stream?.getTracks().forEach(t=>t.stop());el("camera").hidden=true;}
+};
+el("send").onclick=async()=>{
+ let device;
+ try{
+  if(!navigator.bluetooth)throw Error("请使用 Android Chrome，并通过 HTTPS 打开页面");
+  const profile={type:el("type").value,host:el("host").value.trim(),port:Number(el("port").value),username:el("username").value,password:el("password").value};
+  if(!profile.host||!Number.isInteger(profile.port)||profile.port<1||profile.port>65535)throw Error("检查服务器和端口");
+  const payload=JSON.stringify(profile);
+  if(new TextEncoder().encode(payload).length>400)throw Error("配置过长，请缩短服务器名称或凭据");
+  el("send").disabled=true;
+  device=await navigator.bluetooth.requestDevice({filters:[{services:[SERVICE_UUID]}]});
+  const server=await device.gatt.connect(),service=await server.getPrimaryService(SERVICE_UUID);
+  const key=await service.getCharacteristic(KEY_UUID),target=await service.getCharacteristic(TOKEN_UUID);
+  const message=await sealToken(new Uint8Array((await key.readValue()).buffer),payload);
+  for(const part of chunks(message))await target.writeValueWithResponse(part);
+  const state=await service.getCharacteristic(STATUS_UUID);
+  for(let i=0;i<20;i++){
+   const result=new TextDecoder().decode(await state.readValue());
+   if(result==="confirm"){status("已发送。请在手表核对并点击保存。");return;}
+   if(result==="invalid")throw Error("手表拒绝了配置");
+   await new Promise(r=>setTimeout(r,300));
+  }
+  throw Error("接收超时，请重新打开手表接收页面");
+ }catch(e){status(e.message);}finally{device?.gatt?.disconnect();el("send").disabled=false;}
+};
+</script></html>

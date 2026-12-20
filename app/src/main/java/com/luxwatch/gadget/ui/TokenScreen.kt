@@ -1,3 +1,4 @@
+// Modified in the lovingfrank fork, 2026. See NOTICE and docs/FORK.md.
 package com.luxwatch.gadget.ui
 
 import androidx.compose.foundation.Canvas
@@ -74,8 +75,8 @@ fun TokenScreen(ui: TokenUi, actions: TokenActions) {
                 Modifier.fillMaxWidth().padding(top = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
             ) {
-                Button(onClick = actions.onReject, colors = ButtonDefaults.secondaryButtonColors()) { Text("No") }
-                Button(onClick = actions.onSave) { Text("Save") }
+                Button(onClick = actions.onReject, colors = ButtonDefaults.secondaryButtonColors()) { Text(androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.lux_27)) }
+                Button(onClick = actions.onSave) { Text(androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.lux_26)) }
             }
         }
         TokenUi.Stage.SAVED -> Centered {
@@ -105,7 +106,7 @@ private fun Waiting(ui: TokenUi, actions: TokenActions) {
         item {
             Chip(
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Type it instead") },
+                label = { Text(androidx.compose.ui.res.stringResource(com.luxwatch.gadget.R.string.lux_28)) },
                 secondaryLabel = { Text("Or paste with the phone's keyboard") },
                 onClick = actions.onTypeInstead,
                 colors = ChipDefaults.secondaryChipColors(),

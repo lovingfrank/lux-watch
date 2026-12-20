@@ -1,0 +1,32 @@
+<!-- Modified in the lovingfrank fork, 2026. See NOTICE and docs/FORK.md. -->
+<resources>
+<string name="lux_0">Lux 设置</string>
+<string name="lux_1">历史记录</string>
+<string name="lux_2">SDK 令牌</string>
+<string name="lux_3">获取我的形象</string>
+<string name="lux_4">向 Muse 请求形象</string>
+<string name="lux_5">形象</string>
+<string name="lux_6">朗读回复</string>
+<string name="lux_7">语音</string>
+<string name="lux_8">Muse 消息</string>
+<string name="lux_9">独立对话</string>
+<string name="lux_10">震动反馈</string>
+<string name="lux_11">再次点击确认</string>
+<string name="lux_12">重新配对手表</string>
+<string name="lux_13">开始配对</string>
+<string name="lux_14">清除当前配对</string>
+<string name="lux_15">在手机 Muse 中添加</string>
+<string name="lux_16">请先设置令牌再配对</string>
+<string name="lux_17">已修改，请重新配对</string>
+<string name="lux_18">使用下方语音</string>
+<string name="lux_19">关闭，在屏幕阅读</string>
+<string name="lux_20">手表使用独立对话</string>
+<string name="lux_21">使用 Muse 主对话</string>
+<string name="lux_22">点击说话</string>
+<string name="lux_23">正在聆听…</string>
+<string name="lux_24">清空历史</string>
+<string name="lux_25">语言与代理</string>
+<string name="lux_26">保存</string>
+<string name="lux_27">取消</string>
+<string name="lux_28">手动输入</string>
+</resources>

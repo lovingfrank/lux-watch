@@ -1,3 +1,4 @@
+// Modified in the lovingfrank fork, 2026. See NOTICE and docs/FORK.md.
 package com.luxwatch.gadget.avatar
 
 import android.content.Context
@@ -43,7 +44,7 @@ class ClipImporter(
 
     class ImportError(message: String) : Exception(message)
 
-    private val http = OkHttpClient.Builder()
+    private val http = com.luxwatch.gadget.noise.LuxNetwork.builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .build()

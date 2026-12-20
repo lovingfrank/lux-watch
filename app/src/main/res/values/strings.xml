@@ -1,0 +1,32 @@
+<!-- Modified in the lovingfrank fork, 2026. See NOTICE and docs/FORK.md. -->
+<resources>
+<string name="lux_0">Lux settings</string>
+<string name="lux_1">History</string>
+<string name="lux_2">SDK token</string>
+<string name="lux_3">Get my avatar</string>
+<string name="lux_4">Asks Muse for its own</string>
+<string name="lux_5">Avatar</string>
+<string name="lux_6">Read replies aloud</string>
+<string name="lux_7">Voice</string>
+<string name="lux_8">Messages from Muse</string>
+<string name="lux_9">Own chat in Muse</string>
+<string name="lux_10">Haptics</string>
+<string name="lux_11">Tap again to confirm</string>
+<string name="lux_12">Re-pair watch</string>
+<string name="lux_13">Start pairing</string>
+<string name="lux_14">Forgets this pairing</string>
+<string name="lux_15">Add it in the Muse app</string>
+<string name="lux_16">Set it before pairing</string>
+<string name="lux_17">Changed: re-pair to use it</string>
+<string name="lux_18">In the voice below</string>
+<string name="lux_19">Off: read them on screen</string>
+<string name="lux_20">Talks have their own chat</string>
+<string name="lux_21">In your main Muse chat</string>
+<string name="lux_22">Tap to talk</string>
+<string name="lux_23">Listening…</string>
+<string name="lux_24">Clear history</string>
+<string name="lux_25">Language / 语言 · Proxy</string>
+<string name="lux_26">Save</string>
+<string name="lux_27">No</string>
+<string name="lux_28">Type it instead</string>
+</resources>

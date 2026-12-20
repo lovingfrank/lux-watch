@@ -1,3 +1,4 @@
+// Modified in the lovingfrank fork, 2026. See NOTICE and docs/FORK.md.
 package com.luxwatch.gadget
 
 import android.graphics.Bitmap
@@ -11,7 +12,7 @@ import java.util.concurrent.TimeUnit
 /** Pictures Muse sends (display.draw_url / draw_file): download with a size cap, decode small. */
 object ImageFetch {
     private val http by lazy {
-        OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
+        com.luxwatch.gadget.noise.LuxNetwork.builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
     }
 
     /** Downloads [url], refusing more than [maxBytes]. Blocking: call off the main thread. */

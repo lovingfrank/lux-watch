@@ -20,3 +20,14 @@ Platforms, Inc. and affiliates, licensed under the Apache License, Version 2.0:
 
 The Lux avatar clips (app/src/main/res/raw/) and the Pixel Lux avatar
 (gadget/.../avatar/MusePixel.kt) were made by the author's Muse.
+
+Fork modifications
+Copyright 2026 lovingfrank
+
+Original Lux Watch project: https://github.com/arvindavidson/lux-watch
+Original project maintainer: arvindavidson
+Upstream baseline: v0.4.1 / 054650ff96841048cbfc4c9f61df93014f16d222
+
+The lovingfrank fork modifications add proxy configuration, a phone setup page,
+partial Simplified Chinese localization and OPPO Watch X3 validation.
+The upstream copyright and Apache-2.0 license notices above are retained.

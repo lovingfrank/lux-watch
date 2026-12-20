@@ -1,3 +1,45 @@
+# Lux Watch — OPPO adaptation and proxy settings
+
+Maintained by [lovingfrank](https://github.com/lovingfrank).
+
+The original **Lux Watch** project is maintained by **[arvindavidson](https://github.com/arvindavidson)**.
+Upstream repository: https://github.com/arvindavidson/lux-watch.
+This fork starts from upstream **v0.4.1**, commit `054650ff96841048cbfc4c9f61df93014f16d222`.
+
+This community fork adds configuration and localization work and packages the
+upstream optimized build for testing on a mainland-China OPPO Watch X3.
+Original project attribution, source history, LICENSE and NOTICE are retained.
+
+- [简体中文说明与测试结果](docs/FORK.zh-CN.md)
+- [Fork changes, setup and limitations](docs/FORK.md)
+- [Upstream project](https://github.com/arvindavidson/lux-watch)
+
+## This fork
+
+- An on-watch configuration screen with System, English and Simplified Chinese choices.
+- 29 localized interface entries. Some status, error and configuration labels remain English or bilingual.
+- Editable HTTP CONNECT, TLS-to-proxy HTTPS, and SOCKS5 settings with optional credentials.
+- A phone setup page with manual fields, proxy-URL import, and QR scanning when the browser supports BarcodeDetector.
+- Phone-to-watch profile transfer uses the existing project's encrypted Bluetooth transfer, with review and saving on the watch.
+- The optimized APK uses the upstream R8/resource-shrinking build. Its package is
+  `com.luxwatch.gadget.socks`, and its display name is `Lux Watch SOCKS`.
+- Proxy credentials are entered at setup time and held in app-private storage.
+  Published source and APK contain no maintainer proxy credentials.
+
+Phone form, camera scanning and end-to-end browser-to-watch provisioning still need
+independent phone acceptance testing. The on-watch configuration flow and network probes
+were exercised on the OPPO Watch X3. Read the test scope below before installing.
+
+## Attribution and license
+
+Copyright notices of the original Lux Watch authors and Meta's Muse Gadget SDK remain
+in [NOTICE](NOTICE). Source code is distributed under [Apache-2.0](LICENSE).
+Changes in this fork are identified in modified files and in the fork documentation.
+Muse, Meta and OPPO names identify interoperability targets. This fork is independently
+maintained. The upstream README follows for historical project context.
+
+---
+
 # Lux Watch
 
 A Wear OS app that turns a Samsung Galaxy Watch into a Muse voice gadget: tap

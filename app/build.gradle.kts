@@ -1,3 +1,4 @@
+// Modified in the lovingfrank fork, 2026. See NOTICE and docs/FORK.md.
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -21,7 +22,7 @@ android {
             isMinifyEnabled = false
         }
         debug {
-            applicationIdSuffix = ".debug"
+            applicationIdSuffix = ".socks"
         }
         // What goes on the watch: shrunk and optimised by R8 and not debuggable
         // (Compose runs several times faster, and its baseline profiles apply),
@@ -29,7 +30,7 @@ android {
         // build and keeps the pairing.
         create("optimized") {
             initWith(getByName("release"))
-            applicationIdSuffix = ".debug"
+            applicationIdSuffix = ".socks"
             isMinifyEnabled = true
             isShrinkResources = true
             isDebuggable = false

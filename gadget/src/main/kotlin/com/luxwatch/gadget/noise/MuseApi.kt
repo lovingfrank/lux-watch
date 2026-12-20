@@ -1,3 +1,4 @@
+// Modified in the lovingfrank fork, 2026. See NOTICE and docs/FORK.md.
 package com.luxwatch.gadget.noise
 
 import okhttp3.MediaType.Companion.toMediaType
@@ -12,7 +13,7 @@ import java.util.concurrent.TimeUnit
  * Endpoints and semantics from PROTOCOL.md §2 and §8.
  */
 class MuseApi(
-    private val http: OkHttpClient = OkHttpClient.Builder()
+    private val http: OkHttpClient = com.luxwatch.gadget.noise.LuxNetwork.builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .build(),

@@ -1,3 +1,4 @@
+// Modified in the lovingfrank fork, 2026. See NOTICE and docs/FORK.md.
 package com.luxwatch.gadget
 
 import android.Manifest
@@ -363,6 +364,7 @@ class MainActivity : ComponentActivity() {
                     ),
                     actions = SettingsActions(
                         onReconnect = ::reconnect,
+                        onConfigure = { startActivity(Intent(this, ConfigurationActivity::class.java)) },
                         onVolumeDown = { adjustVolume(AudioManager.ADJUST_LOWER) },
                         onVolumeUp = { adjustVolume(AudioManager.ADJUST_RAISE) },
                         onHaptics = { on -> haptics.enabled = on; hapticsOn = on },
