@@ -53,12 +53,14 @@ export async function transferProfile(profile, { bluetooth, signal, onState = ()
     if (signal?.aborted) throw new Error('cancelled');
     onState('connecting');
     const server = await step(device.gatt.connect());
+    onState('reading_key');
     const service = await step(server.getPrimaryService(SERVICE_UUID));
     const key = await step(service.getCharacteristic(KEY_UUID));
     const target = await step(service.getCharacteristic(TOKEN_UUID));
     const status = await step(service.getCharacteristic(STATUS_UUID));
     const value = await step(key.readValue());
     const publicKey = new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+    onState('encrypting');
     const message = await step(seal(publicKey, payload));
     onState('sending');
     for (const part of chunks(message)) await step(target.writeValueWithResponse(part));

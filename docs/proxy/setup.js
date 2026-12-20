@@ -11,6 +11,8 @@ const messages = {
     imported: '已导入，请核对服务器和端口。', scanning: '请将二维码放入摄像头画面。', scan_timeout: '扫码超时，请重新扫描或粘贴代理链接。',
     scan_stopped: '已停止扫码。', scan_unsupported: '此浏览器不支持二维码识别，请粘贴代理链接或手动填写。',
     choosing: '请选择手表。', connecting: '正在连接手表…', sending: '正在加密发送配置…',
+    reading_key: '正在读取手表配置服务…', encrypting: '正在准备加密配置…',
+    OperationError: '加密或蓝牙操作失败，请重新开启手表接收后重试。', DataError: '手表返回的数据格式无效，请重新连接。',
     confirm: '已送达，等待你在手表核对并点击“保存配置”。', saved: '手表已确认保存配置，可以关闭页面。',
     profile_type_invalid: '不支持的代理协议。', profile_host_invalid: '请检查服务器地址。', profile_port_invalid: '端口必须为 1 到 65535 的整数。',
     profile_credentials_invalid: '用户名或密码不能包含换行。', profile_too_large: '配置过长，请缩短服务器名称或凭据。',
@@ -31,6 +33,8 @@ const messages = {
     imported: 'Imported. Check the server and port.', scanning: 'Point the camera at the QR code.', scan_timeout: 'Scan timed out. Try again or paste a proxy URL.',
     scan_stopped: 'Scanning stopped.', scan_unsupported: 'QR detection is unavailable. Paste a proxy URL or enter the fields.',
     choosing: 'Select your watch.', connecting: 'Connecting to the watch…', sending: 'Encrypting and sending the profile…',
+    reading_key: 'Reading the watch configuration service…', encrypting: 'Preparing the encrypted profile…',
+    OperationError: 'Encryption or Bluetooth failed. Reopen watch reception and retry.', DataError: 'Invalid data from the watch. Reconnect and retry.',
     confirm: 'Delivered. Review the profile and tap Save configuration on the watch.', saved: 'The watch confirmed the profile was saved. You can close this page.',
     profile_type_invalid: 'Unsupported proxy protocol.', profile_host_invalid: 'Check the server address.', profile_port_invalid: 'Port must be an integer from 1 to 65535.',
     profile_credentials_invalid: 'Credentials cannot contain line breaks.', profile_too_large: 'The profile is too long. Shorten the server name or credentials.',
@@ -47,7 +51,7 @@ let statusKey = '';
 let transferController;
 let cameraController;
 let stream;
-function show(key) { statusKey = key; el('status').textContent = messages[el('language').value][key] || messages[el('language').value].unknown; }
+function show(key) { statusKey = key; el('status').textContent = messages[el('language').value][key] || messages[el('language').value].unknown; el('status').scrollIntoView({ block: 'nearest' }); }
 function render() {
   const language = el('language').value;
   document.documentElement.lang = language;
@@ -91,7 +95,7 @@ el('scan').addEventListener('click', async () => {
     }
     if (!controller.signal.aborted) show('scan_timeout');
   } catch (error) { if (!controller.signal.aborted) show(messages[el('language').value][error.message] ? error.message : error.name); }
-  finally { stopCamera(); cameraController = null; el('camera').hidden = true; el('stop-camera').hidden = true; el('scan').disabled = false; }
+  finally { stopCamera(); cameraController = null; el('camera').hidden = true; el('stop-camera').hidden = true; el('scan').disabled = !!transferController; }
 });
 el('profile').addEventListener('submit', async event => {
   event.preventDefault();
@@ -106,7 +110,7 @@ el('profile').addEventListener('submit', async event => {
     await transferProfile(profile, { bluetooth: navigator.bluetooth, signal: controller.signal, onState: show });
     el('password').value = ''; el('uri').value = '';
   } catch (error) { show(messages[el('language').value][error.message] ? error.message : error.name); }
-  finally { transferController = null; el('fields').disabled = false; el('cancel').hidden = true; el('import').disabled = false; el('scan').disabled = false; }
+  finally { transferController = null; el('fields').disabled = false; el('cancel').hidden = true; el('import').disabled = false; el('scan').disabled = !!transferController; }
 });
 el('cancel').addEventListener('click', () => transferController?.abort());
 window.addEventListener('pagehide', () => { transferController?.abort(); stopCamera(); el('password').value = ''; el('uri').value = ''; });
